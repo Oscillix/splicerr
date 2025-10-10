@@ -54,7 +54,7 @@
     <input
         style="--progress: {globalAudio.progress() * 100 || 0}%"
         type="range"
-        class="slider-nothumb h-1"
+        class="custom-slider h-1"
         min={0}
         max={globalAudio.duration || 0}
         step="any"
@@ -106,7 +106,7 @@
                 </div>
                 <div class="min-w-32 overflow-clip">
                     <div
-                        class="text-left pr-4 relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-gradient-to-r after:from-transparent after:pointer-events-none after:to-background"
+                        class="text-left pr-4 relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-linear-to-r after:from-transparent after:pointer-events-none after:to-background"
                     >
                         <Tooltip.Provider>
                             <Tooltip.Root>
@@ -168,7 +168,7 @@
             <input
                 style="--progress: {globalAudio.volume * 100}%"
                 type="range"
-                class="slider-nothumb h-1.5 rounded-full"
+                class="custom-slider h-1.5 rounded-full"
                 min={0}
                 max={1}
                 step="any"
@@ -179,7 +179,9 @@
 </div>
 
 <style>
-    .slider-nothumb {
+    @reference "../../app.css"
+
+    .custom-slider {
         -webkit-appearance: none;
         appearance: none;
         background: transparent;
@@ -188,22 +190,22 @@
         overflow: clip;
     }
 
-    .slider-nothumb:focus {
+    .custom-slider:focus {
         outline: none;
     }
 
-    .slider-nothumb-track {
+    .custom-slider::-webkit-slider-runnable-track {
         height: 100%;
         background: linear-gradient(
             to right,
-            theme("colors.muted.foreground") 0%,
-            theme("colors.muted.foreground") calc(var(--progress, 0%)),
-            theme("colors.muted.DEFAULT") calc(var(--progress, 0%)),
-            theme("colors.muted.DEFAULT") 100%
+            var(--color-muted-foreground) 0%,
+            var(--color-muted-foreground) calc(var(--progress, 0%)),
+            var(--color-muted) calc(var(--progress, 0%)),
+            var(--color-muted) 100%
         );
     }
 
-    .slider-nothumb-thumb {
+    .custom-slider::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
         width: 1rem;
@@ -211,27 +213,40 @@
         opacity: 0;
     }
 
-    .slider-nothumb::-webkit-slider-runnable-track {
-        @apply slider-nothumb-track;
+    .custom-slider:focus::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 1rem;
+        height: 100%;
+        opacity: 0;
     }
 
-    .slider-nothumb::-webkit-slider-thumb {
-        @apply slider-nothumb-thumb;
+    .custom-slider::-moz-range-track {
+        height: 100%;
+        background: linear-gradient(
+            to right,
+            var(--color-muted-foreground) 0%,
+            var(--color-muted-foreground) calc(var(--progress, 0%)),
+            var(--color-muted) calc(var(--progress, 0%)),
+            var(--color-muted) 100%
+        );
     }
 
-    .slider-nothumb:focus::-webkit-slider-thumb {
-        @apply slider-nothumb-thumb;
+    .custom-slider::-moz-range-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 1rem;
+        height: 100%;
+        opacity: 0;
+        border: none;
     }
 
-    .slider-nothumb::-moz-range-track {
-        @apply slider-nothumb-track;
-    }
-
-    .slider-nothumb::-moz-range-thumb {
-        @apply slider-nothumb-thumb;
-    }
-
-    .slider-nothumb:focus::-moz-range-thumb {
-        @apply slider-nothumb-thumb;
+    .custom-slider:focus::-moz-range-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 1rem;
+        height: 100%;
+        opacity: 0;
+        border: none;
     }
 </style>

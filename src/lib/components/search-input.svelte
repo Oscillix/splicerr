@@ -43,10 +43,10 @@
     }
 </script>
 
-<div class={cn("w-[180px] flex-grow flex-shrink-0", className)}>
+<div class={cn("w-[180px] grow shrink-0", className)}>
     <button
         class={cn(
-            "flex items-center border-input border px-3 rounded-md w-full cursor-text gap-2 ring-offset-background focus-within:ring-ring focus:ring-ring h-9 justify-between whitespace-nowrap bg-transparent py-2 text-sm shadow-sm focus-within:outline-none focus:outline-none focus-within:ring-1 focus:ring-1 disabled:cursor-not-allowed disabled:opacity-50",
+            "flex items-center border-input border px-3 rounded-md w-full cursor-text gap-2 ring-offset-background focus-within:ring-ring focus:ring-ring h-9 justify-between whitespace-nowrap bg-transparent py-2 text-sm shadow-xs focus-within:outline-hidden focus:outline-hidden focus-within:ring-1 focus:ring-1 disabled:cursor-not-allowed disabled:opacity-50",
             className
         )}
         onmousedown={(e) => {
@@ -114,7 +114,7 @@
                     }
                 )
             }}
-            class="select-all placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 outline-none disabled:cursor-not-allowed disabled:opacity-50 text-sm"
+            class="select-all placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 outline-hidden disabled:cursor-not-allowed disabled:opacity-50 text-sm"
         />
     </button>
     <div class="relative w-full">

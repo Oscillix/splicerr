@@ -24,7 +24,7 @@
 
 <Tooltip.Provider>
     <Tooltip.Root>
-        <Tooltip.Trigger class="focus:outline-none" tabindex={-1}>
+        <Tooltip.Trigger class="focus:outline-hidden" tabindex={-1}>
             <Button
                 class={cn(
                     "px-2 min-w-14 h-6 justify-center shrink-0",
@@ -36,7 +36,7 @@
                 variant={active
                     ? "default"
                     : variant == "default"
-                      ? "outline"
+                      ? "outline-solid"
                       : "ghost"}
                 {onclick}
                 >{label}

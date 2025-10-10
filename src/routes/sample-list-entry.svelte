@@ -48,7 +48,7 @@
 
 <button
     class={cn(
-        "flex gap-4 items-center justify-between p-1 rounded-lg focus:outline-none cursor-grab",
+        "flex gap-4 items-center justify-between p-1 rounded-lg focus:outline-hidden cursor-grab",
         selected && "bg-muted",
         className
     )}
@@ -62,7 +62,7 @@
     <Button
         variant="ghost"
         bind:ref={playButtonRef}
-        class="group flex-shrink-0 focus:outline-none"
+        class="group shrink-0 focus:outline-hidden"
         size="icon-lg"
         onclick={() =>
             playing
@@ -86,7 +86,7 @@
     <div class="min-w-32 w-96 flex-[3_1_auto] overflow-clip">
         <div
             class={cn(
-                "text-left relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-gradient-to-r after:from-transparent after:pointer-events-none",
+                "text-left relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-linear-to-r after:from-transparent after:pointer-events-none",
                 selected ? " after:to-muted" : "after:to-background"
             )}
         >
@@ -132,17 +132,17 @@
             const startTime = progress * (sampleAsset.duration / 1000)
             globalAudio.playSampleAsset(sampleAsset, startTime)
         }}
-        class="min-w-32 w-[150px] h-12 flex-grow md:block hidden"
+        class="min-w-32 w-[150px] h-12 grow md:block hidden"
     />
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
+    <div class="text-muted-foreground shrink-0 w-14 grow">
         {millisToMinutesAndSeconds(sampleAsset.duration)}
     </div>
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
+    <div class="text-muted-foreground shrink-0 w-14 grow">
         {(sampleAsset.key &&
             formatKey(sampleAsset.key, sampleAsset.chord_type)) ??
             "--"}
     </div>
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
+    <div class="text-muted-foreground shrink-0 w-14 grow">
         {sampleAsset.bpm ?? "--"}
     </div>
 </button>

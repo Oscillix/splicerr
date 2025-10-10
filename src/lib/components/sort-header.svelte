@@ -42,7 +42,7 @@
                 size="18"
                 class={cn(
                     "transition-transform ease-in-out",
-                    order == "ASC" ? "rotate-[-180deg]" : ""
+                    order == "ASC" ? "-rotate-180" : ""
                 )}
             />
         {:else}
