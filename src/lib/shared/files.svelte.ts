@@ -1,12 +1,15 @@
-import type { SampleAsset } from "$lib/splice/types"
+import type { PackAsset, SampleAsset } from "$lib/splice/types"
 import { join, sep } from "@tauri-apps/api/path"
 import { exists, create, mkdir } from "@tauri-apps/plugin-fs"
-import { getDescrambledSampleURL } from "./store.svelte"
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
+import { fetchAllPackSamples, fetchDescrambledSample } from "./store.svelte"
 import { config, isSamplesDirValid } from "$lib/shared/config.svelte"
 import { encode } from "node-wav"
 import { Buffer } from "buffer"
 
 globalThis.Buffer = Buffer // node-wav needs Buffer which is not defined when using Vite
+
+let audioContext: AudioContext | undefined
 
 const sanitizePath = (path: string) => path.replace(/[^a-zA-Z0-9#_\-\.\/]/g, "_")
 
@@ -21,7 +24,8 @@ async function ensureFileDirectoryExists(filePath: string) {
     for (const dir of dirs) {
         currentPath += dir + separator
         if (!(await exists(currentPath))) {
-            await mkdir(currentPath)
+            // recursive doesn't fail when a parallel save created it in the meantime
+            await mkdir(currentPath, { recursive: true })
         }
     }
 }
@@ -50,15 +54,15 @@ export async function saveSample(sampleAsset: SampleAsset) {
         return absolutePath
     }
 
-    const blobURL = await getDescrambledSampleURL(sampleAsset)
+    const data = await fetchDescrambledSample(sampleAsset)
+    const buffer = data.buffer.slice(
+        data.byteOffset,
+        data.byteOffset + data.byteLength
+    ) as ArrayBuffer
 
-    const response = await fetch(blobURL)
-
-    const blob = await response.blob()
-
-    const buffer = await blob.arrayBuffer()
-
-    const samples = await new AudioContext().decodeAudioData(buffer)
+    // One decoding context for every save, browsers cap how many can exist at once
+    audioContext ??= new AudioContext()
+    const samples = await audioContext.decodeAudioData(buffer)
     const channels: Float32Array[] = []
 
     for (let i = 0; i < samples.numberOfChannels; i++) {
@@ -94,6 +98,104 @@ export async function saveSample(sampleAsset: SampleAsset) {
     return absolutePath
 }
 
+export type PackDownload = {
+    packUuid: string
+    stage: "listing" | "saving" | "done" | "error" | "cancelled"
+    done: number
+    total: number
+    failed: number
+    folder: string | null
+    error: string | null
+    signal: { cancelled: boolean }
+}
+
+// One pack download at a time, shown in the pack header
+export const packDownload = $state<{ current: PackDownload | null }>({
+    current: null,
+})
+
+// Saves every sample preview of a pack (plus the cover and demo) into the samples directory
+export async function downloadPack(pack: PackAsset, demoURL?: string) {
+    if (packDownload.current?.stage == "listing" || packDownload.current?.stage == "saving") return
+
+    const state: PackDownload = {
+        packUuid: pack.uuid,
+        stage: "listing",
+        done: 0,
+        total: 0,
+        failed: 0,
+        folder: null,
+        error: null,
+        signal: { cancelled: false },
+    }
+    packDownload.current = state
+    // Work on the reactive proxy so the UI follows along
+    const download = packDownload.current!
+
+    try {
+        if (!config.samples_dir || !isSamplesDirValid()) {
+            throw new Error("Set a samples directory in the settings first")
+        }
+
+        const samples = await fetchAllPackSamples(
+            pack,
+            (_, total) => (download.total = total),
+            download.signal
+        )
+        if (download.signal.cancelled) {
+            download.stage = "cancelled"
+            return
+        }
+        if (samples.length == 0) throw new Error("This pack has no samples")
+
+        download.stage = "saving"
+        download.total = samples.length
+        download.folder = await join(config.samples_dir, sanitizePath(pack.name))
+
+        // Cover and demo are extras, a failure there shouldn't stop the download
+        await savePackImage(samples[0]).catch((error) =>
+            console.warn("⚠️ Couldn't save the pack cover", error)
+        )
+        if (demoURL) {
+            await saveDemo(download.folder, demoURL).catch((error) =>
+                console.warn("⚠️ Couldn't save the pack demo", error)
+            )
+        }
+
+        // A few at a time, decoding is the slow part
+        let next = 0
+        const worker = async () => {
+            while (next < samples.length && !download.signal.cancelled) {
+                const sampleAsset = samples[next++]
+                try {
+                    await saveSample(sampleAsset)
+                } catch (error) {
+                    console.error("⚠️ Couldn't save", sampleAsset.name, error)
+                    download.failed++
+                }
+                download.done++
+            }
+        }
+        await Promise.all(Array.from({ length: 4 }, worker))
+
+        download.stage = download.signal.cancelled ? "cancelled" : "done"
+    } catch (error: any) {
+        download.stage = "error"
+        download.error = error?.message ?? String(error)
+    }
+}
+
+async function saveDemo(folder: string, demoURL: string) {
+    const path = await join(folder, "demo.mp3")
+    if (await exists(path)) return
+    const response = await tauriFetch(demoURL)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    await ensureFileDirectoryExists(path)
+    const file = await create(path)
+    await file.write(new Uint8Array(await response.arrayBuffer()))
+    await file.close()
+}
+
 export async function absolutePackImagePath(sampleAsset: SampleAsset) {
     if (!config.samples_dir) {
         throw new Error("❌ Samples Directory not set")
@@ -122,6 +224,8 @@ export async function savePackImage(sampleAsset: SampleAsset) {
         console.log("🗃️ Image already exists at", absolutePath)
         return absolutePath
     }
+
+    if (!packImageUrl) return null
 
     try {
         const response = await fetch(packImageUrl)

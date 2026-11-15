@@ -79,7 +79,53 @@ export type PackAsset = {
     uuid: string
     name: string
     files: Array<AssetFile>
+    provider?: Provider
     __typename: string
+}
+
+export type Provider = {
+    uuid: string
+    name: string
+    permalink_slug: string
+    __typename: string
+}
+
+export type PackDetails = PackAsset & {
+    description?: string
+    main_genre?: string
+    child_asset_counts?: Array<{ type: string; count: number }>
+}
+
+export type PackByPermalinkResponse = {
+    data: {
+        pack: PackDetails | null
+    }
+}
+
+export type TagSuggestionsResponse = {
+    data: {
+        assetsSearch: {
+            tag_summary: Array<TagSummaryEntry>
+        }
+    }
+}
+
+export type PacksBrowseResponse = {
+    data: {
+        assetsSearch: {
+            items: Array<PackAsset>
+        }
+    }
+}
+
+export type LabelPacksResponse = {
+    data: {
+        assetsSearch: {
+            items: Array<PackAsset>
+            pagination_metadata: { currentPage: number; totalPages: number }
+            response_metadata: { records: number }
+        }
+    }
 }
 
 export type SoundsSearchAutocompleteResponse = {

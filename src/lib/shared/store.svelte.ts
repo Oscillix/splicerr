@@ -5,6 +5,8 @@ import type {
     AssetSortType,
     ChordType,
     Key,
+    PackAsset,
+    Provider,
     SampleAsset,
     SamplesSearchResponse,
     SortOrder,
@@ -12,6 +14,7 @@ import type {
 } from "$lib/splice/types"
 import { globalAudio } from "./audio.svelte"
 import { loading } from "./loading.svelte"
+import { viewStore } from "./library.svelte"
 import { fetch } from "@tauri-apps/plugin-http"
 
 export const DEFAULT_SORT = "relevance"
@@ -56,6 +59,9 @@ export const queryStore = $state({
     max_bpm: null as number | null,
     key: null as Key | null,
     chord_type: null as ChordType | null,
+    // Narrow the search to a single pack / label
+    pack: null as PackAsset | null,
+    provider: null as Provider | null,
 })
 
 // The query identity is the part of the query that uniquely identifies the returned data
@@ -71,8 +77,41 @@ const queryIdentity = $derived({
     min_bpm: queryStore.min_bpm,
     max_bpm: queryStore.max_bpm,
     key: queryStore.key,
-    chord_type: queryStore.chord_type,
+    // The major/minor toggle can be set before a key is picked, it only applies with a key
+    chord_type: queryStore.key ? queryStore.chord_type : null,
+    parent_asset_uuid: queryStore.pack?.uuid ?? null,
+    parent_asset_type: queryStore.pack ? "pack" : null,
+    provider: queryStore.provider?.uuid ?? null,
 })
+
+export const searchInPack = (pack: PackAsset) => {
+    // A label filter for another label would leave the pack empty
+    if (
+        queryStore.provider &&
+        pack.provider &&
+        pack.provider.uuid != queryStore.provider.uuid
+    ) {
+        queryStore.provider = null
+    }
+    queryStore.pack = pack
+    fetchAssets()
+}
+
+// Opens the label's page: all of its sounds, with its packs above them
+export const searchByProvider = (provider: Provider) => {
+    queryStore.provider = provider
+    queryStore.pack = null
+    fetchAssets()
+}
+
+const dedupeByUuid = (items: SampleAsset[]) => {
+    const seen = new Set<string>()
+    return items.filter((asset) => {
+        if (seen.has(asset.uuid)) return false
+        seen.add(asset.uuid)
+        return true
+    })
+}
 
 export const storeCallbacks = $state({
     onbeforedataupdate: null as (() => void) | null,
@@ -82,6 +121,8 @@ export const storeCallbacks = $state({
 let currentQueryIdentity: string = ""
 
 export const fetchAssets = () => {
+    // Any search change leaves the likes / history / collection views
+    viewStore.view = "search"
     const identityBeforeFetch = JSON.stringify(queryIdentity)
     if (identityBeforeFetch != currentQueryIdentity) {
         storeCallbacks.onbeforedataupdate?.()
@@ -98,27 +139,31 @@ export const fetchAssets = () => {
             const identityAfterFetch = JSON.stringify(queryIdentity)
             if (identityBeforeFetch == identityAfterFetch) {
                 if (identityBeforeFetch == currentQueryIdentity) {
-                    dataStore.sampleAssets.push(...searchResult.items)
-                    console.info("➕ Loaded more assets")
-                } else {
-                    // Free descrambled samples that are not in the new search result / currently selected
-                    for (const sampleAsset of dataStore.sampleAssets) {
-                        if (
-                            !searchResult.items.some(
-                                (other) => sampleAsset.uuid == other.uuid
-                            ) &&
-                            sampleAsset.uuid != globalAudio.currentAsset?.uuid
-                        ) {
-                            freeDescrambledSample(sampleAsset.uuid)
-                        }
-                    }
-                    // Prevent duplicates
-                    dataStore.sampleAssets = searchResult.items.filter(
-                        (asset) =>
-                            !dataStore.sampleAssets.some(
-                                (other) => other.uuid == asset.uuid
-                            )
+                    const known = new Set(
+                        dataStore.sampleAssets.map((asset) => asset.uuid)
                     )
+                    dataStore.sampleAssets.push(
+                        ...dedupeByUuid(searchResult.items).filter(
+                            (asset) => !known.has(asset.uuid)
+                        )
+                    )
+                    console.info("➕ Loaded more assets")
+                    // Someone scrolling through pages will want the next one too,
+                    // warm the query cache so it appears without a wait
+                    if (
+                        searchResult.pagination_metadata.totalPages >
+                        queryStore.page
+                    ) {
+                        querySplice(SamplesSearch, {
+                            ...queryIdentity,
+                            page: queryStore.page + 1,
+                            limit: PER_PAGE,
+                        })
+                    }
+                } else {
+                    // Old previews stay cached (bounded), so going back is instant
+                    // Prevent duplicates
+                    dataStore.sampleAssets = dedupeByUuid(searchResult.items)
                     currentQueryIdentity = identityAfterFetch
                     queryStore.page = 1
                     console.info("🔄️ Loaded new assets")
@@ -143,36 +188,146 @@ export const fetchAssets = () => {
         })
 }
 
-export async function getDescrambledSampleURL(sampleAsset: SampleAsset) {
+// Every sample of a pack, independent of the current search
+export async function fetchAllPackSamples(
+    pack: PackAsset,
+    onprogress?: (loaded: number, total: number) => void,
+    signal?: { cancelled: boolean }
+) {
+    const LIMIT = 100
+    const samples: SampleAsset[] = []
+    let total = 0
+    for (let page = 1; ; page++) {
+        if (signal?.cancelled) break
+        const response = (await querySplice(SamplesSearch, {
+            query: null,
+            tags: [],
+            sort: "name",
+            order: "ASC",
+            random_seed: null,
+            page,
+            limit: LIMIT,
+            parent_asset_uuid: pack.uuid,
+            parent_asset_type: "pack",
+        })) as SamplesSearchResponse | null
+        const result = response?.data?.assetsSearch
+        if (!result) throw new Error("Couldn't load the pack's samples")
+        total = result.response_metadata.records
+        samples.push(...result.items)
+        onprogress?.(samples.length, total)
+        if (
+            result.items.length < LIMIT ||
+            page >= result.pagination_metadata.totalPages
+        )
+            break
+    }
+    return dedupeByUuid(samples)
+}
+
+// Descrambled preview bytes, without keeping a blob around
+export async function fetchDescrambledSample(sampleAsset: SampleAsset) {
     const existingBlobURL = dataStore.descrambledSamples.get(sampleAsset.uuid)
     if (existingBlobURL) {
-        console.info("✔️ Reusing descrambled sample blob")
-        return existingBlobURL
+        return new Uint8Array(
+            await (await window.fetch(existingBlobURL)).arrayBuffer()
+        )
+    }
+    const response = await fetch(sampleAsset.files[0].url)
+    return descrambleSample(new Uint8Array(await response.arrayBuffer()))
+}
+
+// Previews are small (~100 KB), so keep the recently used ones around instead of
+// freeing them on every search. Going back to a sample, a search or a pack is instant.
+const MAX_CACHED_SAMPLES = 150
+const inflightSamples = new Map<string, Promise<string>>()
+
+// Map keeps insertion order, re-inserting moves an entry to the most recent end
+function touchSample(uuid: string, blobURL: string) {
+    dataStore.descrambledSamples.delete(uuid)
+    dataStore.descrambledSamples.set(uuid, blobURL)
+    for (const [oldUuid, oldURL] of dataStore.descrambledSamples) {
+        if (dataStore.descrambledSamples.size <= MAX_CACHED_SAMPLES) break
+        if (oldUuid == globalAudio.currentAsset?.uuid) continue
+        dataStore.descrambledSamples.delete(oldUuid)
+        window.URL.revokeObjectURL(oldURL)
+    }
+}
+
+/**
+ * The playable blob URL of a sample preview. Parallel calls for the same sample share
+ * one download. `prefetch` downloads quietly, without the loading spinner.
+ */
+export function getDescrambledSampleURL(
+    sampleAsset: SampleAsset,
+    { prefetch = false } = {}
+): Promise<string> {
+    const uuid = sampleAsset.uuid
+    const existingBlobURL = dataStore.descrambledSamples.get(uuid)
+    if (existingBlobURL) {
+        touchSample(uuid, existingBlobURL)
+        return Promise.resolve(existingBlobURL)
     }
 
-    loading.samples.add(sampleAsset.uuid)
-    loading.samplesCount++
+    let promise = inflightSamples.get(uuid)
+    if (!promise) {
+        promise = (async () => {
+            const response = await fetch(sampleAsset.files[0].url)
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            const data = new Uint8Array(await response.arrayBuffer())
+            const blob = new Blob([descrambleSample(data)], {
+                type: "audio/mp3",
+            })
+            const blobURL = window.URL.createObjectURL(blob)
+            touchSample(uuid, blobURL)
+            return blobURL
+        })().finally(() => inflightSamples.delete(uuid))
+        inflightSamples.set(uuid, promise)
+    }
 
-    const response = await fetch(sampleAsset.files[0].url)
+    // Spinner only for samples someone is waiting on, and always cleared, even on errors
+    if (!prefetch && !loading.samples.has(uuid)) {
+        loading.samples.add(uuid)
+        loading.samplesCount++
+        promise
+            .catch(() => {})
+            .finally(() => {
+                loading.samples.delete(uuid)
+                loading.samplesCount--
+            })
+    }
+    return promise
+}
 
-    const data = new Uint8Array(await response.arrayBuffer())
+// Prefetches run a few at a time so they never crowd out a sample being played
+const PREFETCH_CONCURRENCY = 3
+const prefetchQueue: SampleAsset[] = []
+let prefetchesRunning = 0
 
-    const descrambledData = descrambleSample(data)
+export function prefetchSample(sampleAsset: SampleAsset | undefined) {
+    if (!sampleAsset) return
+    if (
+        dataStore.descrambledSamples.has(sampleAsset.uuid) ||
+        inflightSamples.has(sampleAsset.uuid) ||
+        prefetchQueue.some((queued) => queued.uuid == sampleAsset.uuid)
+    )
+        return
+    // Newest requests first, the user has probably moved on from older ones
+    prefetchQueue.unshift(sampleAsset)
+    prefetchQueue.length = Math.min(prefetchQueue.length, 12)
+    pumpPrefetches()
+}
 
-    const blob = new Blob([descrambledData], {
-        type: "audio/mp3",
-    })
-
-    const blobURL = window.URL.createObjectURL(blob)
-
-    dataStore.descrambledSamples.set(sampleAsset.uuid, blobURL)
-
-    loading.samples.delete(sampleAsset.uuid)
-    loading.samplesCount--
-
-    console.info("🔗 Created descrambled sample blob")
-
-    return blobURL
+function pumpPrefetches() {
+    while (prefetchesRunning < PREFETCH_CONCURRENCY && prefetchQueue.length) {
+        const sampleAsset = prefetchQueue.shift()!
+        prefetchesRunning++
+        getDescrambledSampleURL(sampleAsset, { prefetch: true })
+            .catch(() => {})
+            .finally(() => {
+                prefetchesRunning--
+                pumpPrefetches()
+            })
+    }
 }
 
 export function freeDescrambledSample(uuid: string) {

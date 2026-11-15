@@ -1,11 +1,7 @@
-import type { PackAsset, SampleAsset } from "$lib/splice/types"
-import { loading } from "$lib/shared/loading.svelte"
+import type { SampleAsset } from "$lib/splice/types"
 import { config } from "$lib/shared/config.svelte"
-import {
-    dataStore,
-    freeDescrambledSample,
-    getDescrambledSampleURL,
-} from "$lib/shared/store.svelte"
+import { addToHistory } from "$lib/shared/library.svelte"
+import { getDescrambledSampleURL } from "$lib/shared/store.svelte"
 
 let prevVolume = 0.8
 
@@ -35,50 +31,30 @@ export const globalAudio = $state({
         if (this.currentAsset?.uuid != sampleAsset.uuid) {
             this.paused = true
             this.currentTime = 0
-
-            if (this.currentAsset) {
-                if (
-                    !dataStore.sampleAssets.some(
-                        (other) => this.currentAsset?.uuid == other.uuid
-                    )
-                ) {
-                    freeDescrambledSample(this.currentAsset.uuid)
-                }
-            }
-
             this.currentAsset = sampleAsset
-            // this.ref.src = await getDescrambledSampleURL(sampleAsset)
         }
-        // if (play) {
-        //     this.playSampleAsset(sampleAsset)
-        // }
-        // TODO: this is kinda borked
     },
     async playSampleAsset(sampleAsset: SampleAsset, from: number = 0) {
-        if (loading.samples.has(sampleAsset.uuid)) {
-            console.info("🐢 Already loading sample")
-            return
-        }
-        this.ref.src = ""
-        this.currentTime = 0
-
-        if (this.currentAsset) {
-            if (
-                !dataStore.sampleAssets.some(
-                    (other) => this.currentAsset?.uuid == other.uuid
-                )
-            ) {
-                freeDescrambledSample(this.currentAsset.uuid)
-            }
-        }
-
+        // Previews are cached (bounded) in the store, so there's nothing to free here
+        // Stop the old sample right away, the new one may still be downloading
+        if (this.currentAsset?.uuid != sampleAsset.uuid) this.ref.pause()
         this.currentAsset = sampleAsset
-        this.ref.src = await getDescrambledSampleURL(sampleAsset)
-        if (this.currentAsset.uuid != sampleAsset.uuid) {
+        let url: string
+        try {
+            url = await getDescrambledSampleURL(sampleAsset)
+        } catch (error) {
+            console.error("⚠️ Couldn't load the sample", error)
             return
         }
+        // Another sample was picked while this one was loading
+        if (this.currentAsset?.uuid != sampleAsset.uuid) {
+            return
+        }
+        if (this.ref.src != url) this.ref.src = url
         this.ref.currentTime = from
-        this.ref.loop = sampleAsset.asset_category_slug == "loop" && config.repeat_audio
-        this.ref.play()
+        this.ref.loop =
+            sampleAsset.asset_category_slug == "loop" && config.repeat_audio
+        this.ref.play().catch(() => {})
+        addToHistory(sampleAsset)
     },
 })

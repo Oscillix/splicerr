@@ -9,6 +9,7 @@
         settingsDialog,
     } from "$lib/shared/config.svelte"
     import { onMount } from "svelte"
+    import { loadLibrary } from "$lib/shared/library.svelte"
 
     let { children } = $props()
 
@@ -18,13 +19,14 @@
         getCurrentWebview().setZoom(config.ui_scale * DEFAULT_SCALE)
     })
 
-    onMount(() =>
+    onMount(() => {
+        loadLibrary()
         loadConfig().then(() => {
             if (!isSamplesDirValid()) {
                 settingsDialog.open = true
             }
         })
-    )
+    })
 </script>
 
 <ModeWatcher />

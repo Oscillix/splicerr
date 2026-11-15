@@ -2,6 +2,14 @@
     import * as HoverCard from "$lib/components/ui/hover-card/index.js"
     import type { PackAsset } from "$lib/splice/types"
     import { openUrl } from "@tauri-apps/plugin-opener"
+    import { Button } from "$lib/components/ui/button/index.js"
+    import Package from "lucide-svelte/icons/package"
+    import Building from "lucide-svelte/icons/building-2"
+    import {
+        queryStore,
+        searchByProvider,
+        searchInPack,
+    } from "$lib/shared/store.svelte"
     const {
         pack,
         side = "right",
@@ -26,7 +34,8 @@
     <HoverCard.Root>
         <HoverCard.Trigger
             class="flex-shrink-0"
-            onclick={() => pack && openUrl(packURL)}
+            title="Open pack"
+            onclick={() => pack && searchInPack(pack)}
         >
             <img
                 src={imgSrc}
@@ -40,6 +49,36 @@
                 <img src={imgSrc} alt={name} class="w-full rounded" />
             </button>
             <p>{name}</p>
+            {#if pack.provider}
+                <p class="text-xs text-muted-foreground -mt-1">
+                    {pack.provider.name}
+                </p>
+            {/if}
+            <div class="flex flex-col gap-1">
+                <Button
+                    variant="outline"
+                    size="sm"
+                    class="justify-start"
+                    disabled={queryStore.pack?.uuid == pack.uuid}
+                    onclick={() => searchInPack(pack)}
+                >
+                    <Package /> Open pack
+                </Button>
+                {#if pack.provider}
+                    {@const provider = pack.provider}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="justify-start"
+                        disabled={queryStore.provider?.uuid == provider.uuid &&
+                            !queryStore.pack}
+                        onclick={() => searchByProvider(provider)}
+                    >
+                        <Building />
+                        <span class="truncate">More from {provider.name}</span>
+                    </Button>
+                {/if}
+            </div>
         </HoverCard.Content>
     </HoverCard.Root>
 {:else}

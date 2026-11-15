@@ -10,11 +10,16 @@
     import Button from "$lib/components/ui/button/button.svelte"
     import * as Tooltip from "$lib/components/ui/tooltip/index.js"
     import LoaderCircle from "lucide-svelte/icons/loader-circle"
-    import { dataStore, fetchAssets } from "$lib/shared/store.svelte"
+    import {
+        dataStore,
+        fetchAssets,
+        prefetchSample,
+    } from "$lib/shared/store.svelte"
     import { cn, formatKey } from "$lib/utils"
     import { loading } from "$lib/shared/loading.svelte"
     import { assetIcons } from "$lib/shared/icons.svelte"
     import {handleSampleDrag} from "$lib/shared/drag.svelte"
+    import SampleActions from "$lib/components/sample-actions.svelte"
 
     let {
         class: className,
@@ -29,6 +34,9 @@
     } = $props()
 
     let playButtonRef = $state<HTMLButtonElement>(null!)
+    let hoverTimer: ReturnType<typeof setTimeout>
+
+    $effect(() => () => clearTimeout(hoverTimer))
 
     $effect(() => {
         if (selected) {
@@ -48,13 +56,20 @@
 
 <button
     class={cn(
-        "flex gap-4 items-center justify-between p-1 rounded-lg focus:outline-none cursor-grab",
+        // content-visibility skips layout and paint for rows far off screen
+        "flex gap-4 items-center justify-between p-1 rounded-lg focus:outline-none cursor-grab [content-visibility:auto] [contain-intrinsic-size:auto_56px]",
         selected && "bg-muted",
         className
     )}
     id={`sample-list-entry-${sampleAsset.uuid}`}
     draggable="true"
     tabindex="-1"
+    onmouseenter={() => {
+        // Resting on a row for a moment downloads its preview, so the click plays instantly
+        clearTimeout(hoverTimer)
+        hoverTimer = setTimeout(() => prefetchSample(sampleAsset), 120)
+    }}
+    onmouseleave={() => clearTimeout(hoverTimer)}
     onmousedown={() => globalAudio.selectSampleAsset(sampleAsset, false)}
     ondragstart={(event) => handleSampleDrag(event, sampleAsset)}
 >
@@ -145,4 +160,5 @@
     <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
         {sampleAsset.bpm ?? "--"}
     </div>
+    <SampleActions {sampleAsset} />
 </button>

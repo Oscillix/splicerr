@@ -24,8 +24,11 @@ export const SamplesSearch = {
         random_seed: null,
         query: null,
         ac_uuid: null,
+        parent_asset_uuid: null,
+        parent_asset_type: null,
+        provider: null,
     },
-    query: "query SamplesSearch($parent_asset_uuid: GUID, $query: String, $order: SortOrder = DESC, $sort: AssetSortType = popularity, $random_seed: String, $tags: [ID], $key: String, $chord_type: String, $bpm: String, $min_bpm: Int, $max_bpm: Int, $limit: Int = 50, $asset_category_slug: AssetCategorySlug, $page: Int = 1, $ac_uuid: String, $parent_asset_type: AssetTypeSlug) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: sample, query: $query, tag_ids: $tags, key: $key, chord_type: $chord_type, bpm: $bpm, min_bpm: $min_bpm, max_bpm: $max_bpm, asset_category_slug: $asset_category_slug, ac_uuid: $ac_uuid}\n    children: {parent_asset_uuid: $parent_asset_uuid}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order, random_seed: $random_seed}\n    legacy: {parent_asset_type: $parent_asset_type}\n  ) {\n    ...assetDetails\n    __typename\n  }\n}\n\nfragment assetDetails on AssetPage {\n  ...assetPageItems\n  ...assetTagSummaries\n  pagination_metadata {\n    currentPage\n    totalPages\n    __typename\n  }\n  response_metadata {\n    records\n    __typename\n  }\n  __typename\n}\n\nfragment assetPageItems on AssetPage {\n  items {\n    ... on IAsset {\n      asset_type_slug\n      asset_prices {\n        amount\n        currency\n        __typename\n      }\n      uuid\n      name\n      tags {\n        uuid\n        label\n        __typename\n      }\n      files {\n        uuid\n        name\n        hash\n        path\n        asset_file_type_slug\n        url\n        __typename\n      }\n      __typename\n    }\n    ... on IAssetChild {\n      parents(filter: {asset_type_slug: pack}) {\n        items {\n          ... on PackAsset {\n            permalink_slug\n            permalink_base_url\n            uuid\n            name\n            files {\n              uuid\n              path\n              asset_file_type_slug\n              url\n              __typename\n            }\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on SampleAsset {\n      bpm\n      chord_type\n      key\n      duration\n      uuid\n      name\n      asset_category_slug\n      __typename\n    }\n    ... on PresetAsset {\n      uuid\n      name\n      asset_devices {\n        uuid\n        device {\n          name\n          uuid\n          minimum_device_version\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on PackAsset {\n      uuid\n      name\n      provider {\n        name\n        permalink_slug\n        __typename\n      }\n      provider_uuid\n      uuid\n      permalink_slug\n      permalink_base_url\n      main_genre\n      __typename\n    }\n    __typename\n  }\n  __typename\n}\n\nfragment assetTagSummaries on AssetPage {\n  tag_summary {\n    count\n    tag {\n      uuid\n      label\n      taxonomy {\n        uuid\n        name\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  __typename\n}",
+    query: "query SamplesSearch($parent_asset_uuid: GUID, $query: String, $order: SortOrder = DESC, $sort: AssetSortType = popularity, $random_seed: String, $tags: [ID], $key: String, $chord_type: String, $bpm: String, $min_bpm: Int, $max_bpm: Int, $limit: Int = 50, $asset_category_slug: AssetCategorySlug, $page: Int = 1, $ac_uuid: String, $parent_asset_type: AssetTypeSlug, $provider: GUID) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: sample, query: $query, tag_ids: $tags, key: $key, chord_type: $chord_type, bpm: $bpm, min_bpm: $min_bpm, max_bpm: $max_bpm, asset_category_slug: $asset_category_slug, ac_uuid: $ac_uuid, provider: $provider}\n    children: {parent_asset_uuid: $parent_asset_uuid}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order, random_seed: $random_seed}\n    legacy: {parent_asset_type: $parent_asset_type}\n  ) {\n    ...assetDetails\n    __typename\n  }\n}\n\nfragment assetDetails on AssetPage {\n  ...assetPageItems\n  ...assetTagSummaries\n  pagination_metadata {\n    currentPage\n    totalPages\n    __typename\n  }\n  response_metadata {\n    records\n    __typename\n  }\n  __typename\n}\n\nfragment assetPageItems on AssetPage {\n  items {\n    ... on IAsset {\n      asset_type_slug\n      asset_prices {\n        amount\n        currency\n        __typename\n      }\n      uuid\n      name\n      tags {\n        uuid\n        label\n        __typename\n      }\n      files {\n        uuid\n        name\n        hash\n        path\n        asset_file_type_slug\n        url\n        __typename\n      }\n      __typename\n    }\n    ... on IAssetChild {\n      parents(filter: {asset_type_slug: pack}) {\n        items {\n          ... on PackAsset {\n            permalink_slug\n            permalink_base_url\n            uuid\n            name\n            provider {\n              uuid\n              name\n              permalink_slug\n              __typename\n            }\n            files {\n              uuid\n              path\n              asset_file_type_slug\n              url\n              __typename\n            }\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on SampleAsset {\n      bpm\n      chord_type\n      key\n      duration\n      uuid\n      name\n      asset_category_slug\n      __typename\n    }\n    ... on PresetAsset {\n      uuid\n      name\n      asset_devices {\n        uuid\n        device {\n          name\n          uuid\n          minimum_device_version\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on PackAsset {\n      uuid\n      name\n      provider {\n        name\n        permalink_slug\n        __typename\n      }\n      provider_uuid\n      uuid\n      permalink_slug\n      permalink_base_url\n      main_genre\n      __typename\n    }\n    __typename\n  }\n  __typename\n}\n\nfragment assetTagSummaries on AssetPage {\n  tag_summary {\n    count\n    tag {\n      uuid\n      label\n      taxonomy {\n        uuid\n        name\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  __typename\n}",
 }
 
 export const CategoryList = {
@@ -71,16 +74,79 @@ export const SoundsSearchAutocomplete = {
     query: 'query SoundsSearchAutocomplete($term: String!) {\n  soundsSearchSuggestions(searchTerm: $term, limit: 7, context: "marketplace") {\n    autocompleteUuid\n    results {\n      autocompleteTerm\n      termType\n      length\n      offset\n      __typename\n    }\n    __typename\n  }\n}',
 }
 
+// The following templates were found by probing the API (introspection is disabled).
+// similarSounds, recommendedPacks and tags(query) exist too, but need a logged in account.
+
+// Tags of the samples matching a term, the tags(query) search is not public
+export const TagSuggestions = {
+    operationName: "TagSuggestions",
+    variables: { query: "" },
+    query: "query TagSuggestions($query: String) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: sample, query: $query}\n    pagination: {page: 1, limit: 1}\n  ) {\n    tag_summary {\n      count\n      tag {\n        uuid\n        label\n        taxonomy {\n          uuid\n          name\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}",
+}
+
+export const PacksBrowse = {
+    operationName: "PacksBrowse",
+    variables: { sort: "popularity", order: "DESC", page: 1, limit: 30 },
+    query: "query PacksBrowse($sort: AssetSortType = popularity, $order: SortOrder = DESC, $page: Int = 1, $limit: Int = 30) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: pack}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order}\n  ) {\n    items {\n      ... on PackAsset {\n        uuid\n        name\n        permalink_slug\n        permalink_base_url\n        provider {\n          uuid\n          name\n          permalink_slug\n          __typename\n        }\n        files {\n          uuid\n          path\n          asset_file_type_slug\n          url\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}",
+}
+
+// The packs of one label (provider), the same provider filter the sample search uses
+export const LabelPacks = {
+    operationName: "LabelPacks",
+    variables: {
+        provider: null,
+        sort: "popularity",
+        order: "DESC",
+        page: 1,
+        limit: 50,
+    },
+    query: "query LabelPacks($provider: GUID, $sort: AssetSortType = popularity, $order: SortOrder = DESC, $page: Int = 1, $limit: Int = 50) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: pack, provider: $provider}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order}\n  ) {\n    items {\n      ... on PackAsset {\n        uuid\n        name\n        permalink_slug\n        permalink_base_url\n        provider {\n          uuid\n          name\n          permalink_slug\n          __typename\n        }\n        files {\n          uuid\n          path\n          asset_file_type_slug\n          url\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    pagination_metadata {\n      currentPage\n      totalPages\n      __typename\n    }\n    response_metadata {\n      records\n      __typename\n    }\n    __typename\n  }\n}",
+}
+
 // ---------------------------------------------------------------
 
 import { invoke } from "@tauri-apps/api/core"
+
+// Identical queries within a few minutes are answered from memory: going back to a
+// search, removing a filter, reopening a pack or retyping a term is instant.
+// Random sorts carry their seed in the variables, so a new shuffle is a new key.
+const CACHE_TTL = 10 * 60 * 1000
+const MAX_CACHED_QUERIES = 150
+const queryCache = new Map<string, { time: number; json: any }>()
+const inflightQueries = new Map<string, Promise<any>>()
 
 export async function querySplice(
     template: QueryTemplate,
     variables: typeof template.variables = {}
 ) {
-    const body = { ...template }
-    Object.assign(body.variables, variables)
+    // Copy the variables too, assigning into template.variables would leak them into later queries
+    const body = {
+        ...template,
+        variables: { ...template.variables, ...variables },
+    }
+    const bodyText = JSON.stringify(body)
+
+    const cached = queryCache.get(bodyText)
+    if (cached && Date.now() - cached.time < CACHE_TTL) {
+        // Most recently used goes to the end, so the oldest are evicted first
+        queryCache.delete(bodyText)
+        queryCache.set(bodyText, cached)
+        // Callers keep / mutate what they get, hand out a copy
+        return structuredClone(cached.json)
+    }
+
+    let promise = inflightQueries.get(bodyText)
+    if (!promise) {
+        promise = sendQuery(body, bodyText).finally(() =>
+            inflightQueries.delete(bodyText)
+        )
+        inflightQueries.set(bodyText, promise)
+    }
+    const json = await promise
+    return json == null ? null : structuredClone(json)
+}
+
+async function sendQuery(body: QueryTemplate, bodyText: string) {
     const startTime = Date.now()
     console.log("💌 Requesting", body)
     try {
@@ -90,10 +156,17 @@ export async function querySplice(
         // (reqwest/curl/fetch all get a 403), so the request has to originate
         // from a real browser engine. See src-tauri/src/lib.rs.
         const text = await invoke<string>("splice_graphql", {
-            body: JSON.stringify(body),
+            body: bodyText,
         })
         const json = JSON.parse(text)
         console.log("📬 Received", json, "after", Date.now() - startTime, "ms")
+        // Only cache complete answers, never errors
+        if (json?.data && !json.errors?.length) {
+            queryCache.set(bodyText, { time: Date.now(), json })
+            if (queryCache.size > MAX_CACHED_QUERIES) {
+                queryCache.delete(queryCache.keys().next().value!)
+            }
+        }
         return json
     } catch (error) {
         console.error("⚠️ Splice query failed", error)

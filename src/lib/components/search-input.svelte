@@ -29,6 +29,9 @@
 
     let suggestions = $state<AutocompleteSuggestion[]>([])
 
+    let suggestTimer: ReturnType<typeof setTimeout>
+    let latestTerm = ""
+
     let timer: NodeJS.Timeout
     const debounce = (action: () => void, time: number = 200) => {
         clearTimeout(timer)
@@ -103,16 +106,22 @@
                 if (value !== lastSubmittedValue) {
                     debounce(submit)
                 }
-                querySplice(SoundsSearchAutocomplete, { term: value }).then(
-                    (response) => {
-                        suggestions = (
-                            response as SoundsSearchAutocompleteResponse
-                        ).data.soundsSearchSuggestions.results
-                        lastSuggestionValue = value.trim().toLowerCase()
-                        inputRef.selectionStart = inputRef.selectionEnd =
-                            value.length
-                    }
-                )
+                // Short debounce, every request goes through the bridge webview
+                clearTimeout(suggestTimer)
+                suggestTimer = setTimeout(() => {
+                    const term = value
+                    latestTerm = term
+                    querySplice(SoundsSearchAutocomplete, { term }).then(
+                        (response) => {
+                            // A slower answer for an older term mustn't replace newer suggestions
+                            if (term != latestTerm || term != value) return
+                            suggestions =
+                                (response as SoundsSearchAutocompleteResponse | null)
+                                    ?.data?.soundsSearchSuggestions?.results ?? []
+                            lastSuggestionValue = term.trim().toLowerCase()
+                        }
+                    )
+                }, 90)
             }}
             class="select-all placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 outline-none disabled:cursor-not-allowed disabled:opacity-50 text-sm"
         />

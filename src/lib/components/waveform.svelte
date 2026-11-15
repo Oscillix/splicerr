@@ -1,10 +1,87 @@
+<script lang="ts" module>
+    import { fetch } from "@tauri-apps/plugin-http"
+    import pako from "pako"
+    // Shared by every row: a sample shown again (another search, a pack, likes, history)
+    // never downloads its waveform twice. Paths are cached, not the raw 800 points.
+    const MAX_CACHED_WAVEFORMS = 600
+    const waveformCache = new Map<string, string>()
+    const inflightWaveforms = new Map<string, Promise<string>>()
+
+    // The row is ~150-250px wide, 200 points look the same and keep the SVG light
+    const POINTS = 200
+
+    function downsample(data: number[]) {
+        if (data.length <= POINTS) return data
+        const bucket = data.length / POINTS
+        const result = new Array<number>(POINTS)
+        for (let i = 0; i < POINTS; i++) {
+            let peak = 0
+            const end = Math.min(Math.floor((i + 1) * bucket), data.length)
+            for (let j = Math.floor(i * bucket); j < end; j++) {
+                if (data[j] > peak) peak = data[j]
+            }
+            result[i] = peak
+        }
+        return result
+    }
+
+    function waveformPath(data: number[]) {
+        const width = 1000
+        const midHeight = 100
+        const step = data.length > 1 ? width / (data.length - 1) : width
+        const top: string[] = [`M0 ${midHeight}`]
+        const bottom: string[] = []
+        for (let i = 0; i < data.length; i++) {
+            const x = (i * step).toFixed(1)
+            const amplitude = (data[i] || 0) * midHeight
+            top.push(`L${x} ${(midHeight - amplitude).toFixed(1)}`)
+            bottom.push(`L${x} ${(midHeight + amplitude).toFixed(1)}`)
+        }
+        return top.join("") + bottom.reverse().join("") + "Z"
+    }
+
+    async function loadWaveform(src: string) {
+        const response = await fetch(src)
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        let data: number[]
+        if (response.headers.get("content-encoding") == "gzip") {
+            const inflated = pako.inflate(
+                new Uint8Array(await response.arrayBuffer()),
+                { to: "string" }
+            )
+            data = JSON.parse(inflated)
+        } else {
+            data = await response.json()
+        }
+        return waveformPath(downsample(data))
+    }
+
+    function getWaveform(src: string) {
+        const cached = waveformCache.get(src)
+        if (cached) return Promise.resolve(cached)
+        let promise = inflightWaveforms.get(src)
+        if (!promise) {
+            promise = loadWaveform(src)
+                .then((path) => {
+                    waveformCache.set(src, path)
+                    if (waveformCache.size > MAX_CACHED_WAVEFORMS) {
+                        waveformCache.delete(waveformCache.keys().next().value!)
+                    }
+                    return path
+                })
+                .finally(() => inflightWaveforms.delete(src))
+            inflightWaveforms.set(src, promise)
+        }
+        return promise
+    }
+</script>
+
 <script lang="ts">
     import { loading } from "$lib/shared/loading.svelte"
     import { uid } from "$lib/shared/uid"
-    import { fetch } from "@tauri-apps/plugin-http"
-    import pako from "pako"
     import { inview } from "svelte-inview"
     import { cn } from "$lib/utils"
+    import { untrack } from "svelte"
 
     const key = `progress-gradient-${uid()}`
 
@@ -22,89 +99,46 @@
         onseek: (progress: number) => void
     } = $props()
 
-    let waveform = $state<number[]>(new Array(800).fill(0))
+    // Rows already seen draw instantly from the cache
+    let path = $state<string | null>(null)
+    let pathSrc = $state("")
+    let isInView = $state(false)
+    let failedSrc = ""
 
-    let loadedSrc = $state("")
-
-    let isLoading = $state(false)
-
-    let isInView = $state(true)
-
-    const loaded = $derived(loadedSrc == src)
+    const loaded = $derived(pathSrc == src && path != null)
 
     $effect(() => {
-        if (!isLoading && !loaded && !loading.fetchError) {
-            fetchWaveform()
+        const wanted = src
+        const cached = waveformCache.get(wanted)
+        if (cached) {
+            path = cached
+            pathSrc = wanted
+            return
         }
-    })
+        // Only download for rows that are (nearly) on screen
+        if (!isInView || failedSrc == wanted || loading.fetchError) return
 
-    function fetchWaveform() {
-        isLoading = true
-        loading.waveformsCount += 1
-        const loadingSrc = src
-        fetch(src)
-            .then((resp) => {
-                if (loadingSrc == src) {
-                    if (resp.headers.get("content-encoding") == "gzip") {
-                        resp.arrayBuffer().then((buff) => {
-                            const inflated = pako.inflate(
-                                new Uint8Array(buff),
-                                {
-                                    to: "string",
-                                }
-                            )
-                            waveform = JSON.parse(inflated)
-                        })
-                    } else {
-                        resp.json().then((json) => {
-                            waveform = json
-                        })
-                    }
-                    loadedSrc = src
-                    loading.waveformsCount -= 1
-                    isLoading = false
-                } else {
-                    console.info("🕜 Ignored stale waveform")
-                    loading.waveformsCount -= 1
-                    isLoading = false
+        // untrack: `+=` reads the counter, tracking it would re-run this effect on
+        // every increment, an endless loop that stops Svelte from updating anything
+        untrack(() => (loading.waveformsCount += 1))
+        getWaveform(wanted)
+            .then((loadedPath) => {
+                if (wanted == src) {
+                    path = loadedPath
+                    pathSrc = wanted
                 }
             })
             .catch((error: Error) => {
+                failedSrc = wanted
                 console.error("⚠️ Failed loading waveform", error)
-                loading.waveformsCount -= 1
             })
-    }
-
-    function generateWaveformPath(data: number[]) {
-        const pathData = []
-        const width = 1000 // Total width of the SVG
-        const height = 200 // Total height of the SVG
-        const midHeight = height / 2
-        const step = width / data.length // Horizontal step size for each data point
-
-        // Top half of the waveform
-        pathData.push(`M 0 ${midHeight}`)
-        data.forEach((value, index) => {
-            const x = index * step
-            const y = midHeight - value * midHeight // Flip vertically
-            pathData.push(`L ${x} ${y}`)
-        })
-
-        // Bottom half (mirrored) of the waveform
-        for (let i = data.length - 1; i >= 0; i--) {
-            const x = i * step
-            const y = midHeight + data[i] * midHeight
-            pathData.push(`L ${x} ${y}`)
-        }
-
-        pathData.push("Z") // Close the path
-        return pathData.join(" ")
-    }
+            .finally(() => (loading.waveformsCount -= 1))
+    })
 </script>
 
 <button
     class={cn(className, "focus:outline-none cursor-grab")}
-    use:inview
+    use:inview={{ rootMargin: "300px 0px" }}
     tabindex={-1}
     oninview_change={(event) => (isInView = event.detail.inView)}
     onclick={(event) => {
@@ -115,29 +149,28 @@
     bind:this={ref}
     aria-label="Waveform"
 >
-    {#if waveform}
-        <svg
-            class={cn(
-                "size-full transition-transform duration-1000",
-                isInView && "",
-                !loaded && "scale-y-0"
-            )}
-            viewBox={`0 0 1000 200`}
-            preserveAspectRatio="none"
-        >
-            <defs>
-                <linearGradient id={key} x1="0" y1="0" x2="1" y2="0">
-                    <stop
-                        offset={`${progress * 100 || 0}%`}
-                        stop-color="hsl(var(--primary))"
-                    />
-                    <stop
-                        offset={`${progress * 100 || 0}%`}
-                        stop-color="hsl(var(--muted-foreground))"
-                    />
-                </linearGradient>
-            </defs>
-            <path d={generateWaveformPath(waveform)} fill={`url(#${key})`} />
-        </svg>
-    {/if}
+    <svg
+        class={cn(
+            "size-full transition-transform duration-200 ease-out",
+            !loaded && "scale-y-0"
+        )}
+        viewBox="0 0 1000 200"
+        preserveAspectRatio="none"
+    >
+        <defs>
+            <linearGradient id={key} x1="0" y1="0" x2="1" y2="0">
+                <stop
+                    offset={`${progress * 100 || 0}%`}
+                    stop-color="hsl(var(--primary))"
+                />
+                <stop
+                    offset={`${progress * 100 || 0}%`}
+                    stop-color="hsl(var(--muted-foreground))"
+                />
+            </linearGradient>
+        </defs>
+        {#if path}
+            <path d={path} fill={`url(#${key})`} />
+        {/if}
+    </svg>
 </button>

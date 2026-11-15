@@ -98,5 +98,17 @@
                 >
             {/each}
         </Select.Group>
+        <Select.Separator />
+        <Select.Group>
+            <Select.GroupHeading
+                class="text-xs text-muted-foreground font-normal"
+                >Sort by column</Select.GroupHeading
+            >
+            {#each ordered as option}
+                <Select.Item value={option.value} label={option.label}
+                    >{option.label}</Select.Item
+                >
+            {/each}
+        </Select.Group>
     </Select.Content>
 </Select.Root>
