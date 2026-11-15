@@ -29,6 +29,7 @@ export const dataStore = $state({
     tags: [] as string[],
     tag_summary: [] as TagSummaryEntry[],
     total_records: 0,
+    total_pages: 0,
 })
 
 export const keys = [
@@ -119,14 +120,26 @@ export const storeCallbacks = $state({
 })
 
 let currentQueryIdentity: string = ""
+// Only the newest request may update the list, older ones finishing late are dropped
+let latestRequest = 0
 
 export const fetchAssets = () => {
     // Any search change leaves the likes / history / collection views
     viewStore.view = "search"
     const identityBeforeFetch = JSON.stringify(queryIdentity)
-    if (identityBeforeFetch != currentQueryIdentity) {
+    const isNewQuery = identityBeforeFetch != currentQueryIdentity
+    if (isNewQuery) {
         storeCallbacks.onbeforedataupdate?.()
+        // A new search starts at its first page. Carrying over the page of the
+        // previous search (a pack scrolled to page 6) returned an empty or wrong list.
+        queryStore.page = 1
+        dataStore.total_pages = 0
+    } else if (dataStore.total_pages && queryStore.page > dataStore.total_pages) {
+        // Past the last page, there is nothing more to load
+        queryStore.page = dataStore.total_pages
+        return
     }
+    const request = ++latestRequest
     loading.assets = true
     querySplice(SamplesSearch, {
         ...queryIdentity,
@@ -137,8 +150,11 @@ export const fetchAssets = () => {
             const searchResult = (response as SamplesSearchResponse).data
                 .assetsSearch
             const identityAfterFetch = JSON.stringify(queryIdentity)
-            if (identityBeforeFetch == identityAfterFetch) {
-                if (identityBeforeFetch == currentQueryIdentity) {
+            if (
+                request == latestRequest &&
+                identityBeforeFetch == identityAfterFetch
+            ) {
+                if (!isNewQuery && identityBeforeFetch == currentQueryIdentity) {
                     const known = new Set(
                         dataStore.sampleAssets.map((asset) => asset.uuid)
                     )
@@ -169,6 +185,8 @@ export const fetchAssets = () => {
                     console.info("🔄️ Loaded new assets")
                 }
                 dataStore.total_records = searchResult.response_metadata.records
+                dataStore.total_pages =
+                    searchResult.pagination_metadata.totalPages
 
                 storeCallbacks.onbeforetagsupdate?.()
                 dataStore.tag_summary = searchResult.tag_summary
@@ -177,11 +195,18 @@ export const fetchAssets = () => {
                 loading.beforeFirstLoad = false
 
                 loading.fetchError = null
+            } else if (request == latestRequest) {
+                // The search changed while this request was out (settings restored at
+                // startup, a filter set without a fetch). Nothing newer is coming, so
+                // fetch the current search instead of leaving the list stuck.
+                console.info("🔁 Search changed mid-request, refetching")
+                fetchAssets()
             } else {
                 console.info("🕜 Ignored stale assets")
             }
         })
         .catch((error: Error) => {
+            if (request != latestRequest) return
             console.error("⚠️ Failed to fetch assets", error)
             loading.fetchError = error
             loading.assets = false

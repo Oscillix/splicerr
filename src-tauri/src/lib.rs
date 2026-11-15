@@ -106,7 +106,8 @@ async fn splice_graphql(app: tauri::AppHandle, body: String) -> Result<String, S
             e.to_string()
         })?;
 
-    match tokio::time::timeout(Duration::from_secs(30), rx).await {
+        let result = tokio::time::timeout(Duration::from_secs(30), rx).await;
+    match result {
         Ok(Ok(text)) => Ok(text),
         Ok(Err(_)) => Err("Splice bridge dropped the response".into()),
         Err(_) => {
@@ -168,6 +169,9 @@ pub fn run() {
             .title("Splice bridge")
             .visible(false)
             .skip_taskbar(true)
+            // WebKit suspends timers and network callbacks of hidden pages, which
+            // left requests hanging until they timed out
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
             .initialization_script(BRIDGE_INIT_JS)
             .build()?;
             Ok(())
