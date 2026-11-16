@@ -28,22 +28,35 @@ const BRIDGE_INIT_JS: &str = r#"
   function start() {
     var event = window.__TAURI__.event;
     var core = window.__TAURI__.core;
+    // Report ready only once the listener is registered, a request sent in between was lost
     event.listen("splice-request", async function (e) {
       var id = e.payload.id;
       var body = e.payload.body;
       var op = "SamplesSearch";
       try { op = JSON.parse(body).operationName || op; } catch (_) {}
       try {
-        var r = await fetch("/graphql", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "apollo-require-preflight": "true",
-            "x-apollo-operation-name": op,
-          },
-          body: body,
-        });
-        var text = await r.text();
+        // WebKit sometimes drops a load in this hidden page ("Load failed"),
+        // a quick retry almost always goes through
+        var r, text;
+        for (var attempt = 0; ; attempt++) {
+          try {
+            r = await fetch("/graphql", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "apollo-require-preflight": "true",
+                "x-apollo-operation-name": op,
+              },
+              body: body,
+              cache: "no-store",
+            });
+            text = await r.text();
+            break;
+          } catch (err) {
+            if (attempt >= 2) throw err;
+            await new Promise(function (ok) { setTimeout(ok, 250 * (attempt + 1)); });
+          }
+        }
         if (!r.ok) {
           text = JSON.stringify({ errors: [{ message: "HTTP " + r.status + ": " + text.slice(0, 200) }] });
         }
@@ -54,8 +67,9 @@ const BRIDGE_INIT_JS: &str = r#"
           text: JSON.stringify({ errors: [{ message: String(err) }] }),
         });
       }
+    }).then(function () {
+      core.invoke("splice_bridge_ready");
     });
-    core.invoke("splice_bridge_ready");
   }
   var timer = setInterval(function () {
     if (apiReady()) { clearInterval(timer); start(); }
@@ -106,7 +120,9 @@ async fn splice_graphql(app: tauri::AppHandle, body: String) -> Result<String, S
             e.to_string()
         })?;
 
-        let result = tokio::time::timeout(Duration::from_secs(30), rx).await;
+        // A request the bridge lost (its page reloaded mid-flight) never gets an answer,
+    // give up early so the frontend can retry instead of hanging
+    let result = tokio::time::timeout(Duration::from_secs(12), rx).await;
     match result {
         Ok(Ok(text)) => Ok(text),
         Ok(Err(_)) => Err("Splice bridge dropped the response".into()),

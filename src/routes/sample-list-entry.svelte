@@ -14,10 +14,11 @@
         dataStore,
         fetchAssets,
         prefetchSample,
+        waveformFile,
     } from "$lib/shared/store.svelte"
     import { cn, formatKey } from "$lib/utils"
     import { loading } from "$lib/shared/loading.svelte"
-    import { assetIcons } from "$lib/shared/icons.svelte"
+    import { assetIconKey, assetIcons } from "$lib/shared/icons.svelte"
     import {handleSampleDrag} from "$lib/shared/drag.svelte"
     import SampleActions from "$lib/components/sample-actions.svelte"
 
@@ -45,6 +46,9 @@
     })
 
     const pack = $derived(sampleAsset.parents.items[0])
+    const waveform = $derived(waveformFile(sampleAsset))
+    const device = $derived(sampleAsset.asset_devices?.[0]?.device.name)
+    const iconKey = $derived(assetIconKey(sampleAsset))
     const name = $derived(sampleAsset.name.split("/").slice(-1))
 
     const millisToMinutesAndSeconds = (millis: number) => {
@@ -90,8 +94,8 @@
             <Pause />
         {:else}
             <Play class="group-hover:block hidden" />
-            {#if sampleAsset.asset_category_slug in assetIcons}
-                {@const Icon = assetIcons[sampleAsset.asset_category_slug]}
+            {#if iconKey in assetIcons}
+                {@const Icon = assetIcons[iconKey]}
                 <Icon class="group-hover:hidden" />
             {:else}
                 <CircleX class="group-hover:hidden" />
@@ -118,6 +122,12 @@
                 </Tooltip.Root>
             </Tooltip.Provider>
             <div class="flex gap-0.5 text-xs overflow-clip text-nowrap">
+                {#if device}
+                    <span
+                        class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-foreground"
+                        title="Made for {device}">{device}</span
+                    >
+                {/if}
                 {#each sampleAsset.tags as tag}
                     {@const active = dataStore.tags.includes(tag.uuid)}
                     {@const tag_summary_tag = dataStore.tag_summary.find(
@@ -140,17 +150,32 @@
             </div>
         </div>
     </div>
-    <Waveform
-        src={sampleAsset.files[1].url}
-        progress={selected ? globalAudio.progress() : 0}
-        onseek={(progress) => {
-            const startTime = progress * (sampleAsset.duration / 1000)
-            globalAudio.playSampleAsset(sampleAsset, startTime)
-        }}
-        class="min-w-32 w-[150px] h-12 flex-grow md:block hidden"
-    />
+    {#if waveform && sampleAsset.duration}
+        {@const duration = sampleAsset.duration}
+        <Waveform
+            src={waveform.url}
+            progress={selected ? globalAudio.progress() : 0}
+            onseek={(progress) => {
+                const startTime = progress * (duration / 1000)
+                globalAudio.playSampleAsset(sampleAsset, startTime)
+            }}
+            class="min-w-32 w-[150px] h-12 flex-grow md:block hidden"
+        />
+    {:else}
+        <!-- MIDI and preset demos have no waveform data, a progress bar stands in -->
+        <div class="min-w-32 w-[150px] flex-grow md:flex hidden items-center">
+            <div class="h-1 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                    class="h-full bg-primary"
+                    style="width: {selected ? globalAudio.progress() * 100 : 0}%"
+                ></div>
+            </div>
+        </div>
+    {/if}
     <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
-        {millisToMinutesAndSeconds(sampleAsset.duration)}
+        {sampleAsset.duration
+            ? millisToMinutesAndSeconds(sampleAsset.duration)
+            : "--"}
     </div>
     <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
         {(sampleAsset.key &&

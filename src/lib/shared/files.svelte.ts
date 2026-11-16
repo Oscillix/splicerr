@@ -13,8 +13,17 @@ let audioContext: AudioContext | undefined
 
 const sanitizePath = (path: string) => path.replace(/[^a-zA-Z0-9#_\-\.\/]/g, "_")
 
+// MIDI and presets are saved as their audio demo, so they get a .wav name that says so
+// instead of a .mid / .fxp name with audio inside
+const fileName = (sampleAsset: SampleAsset) =>
+    (sampleAsset.asset_type_slug ?? "sample") == "sample"
+        ? sampleAsset.name
+        : `${sampleAsset.name.replace(/\.[a-z0-9]{2,12}$/i, "")}_demo.wav`
+
 const sampleAssetPath = (sampleAsset: SampleAsset) =>
-    sanitizePath(`${sampleAsset.parents.items[0].name}/${sampleAsset.name}`)
+    sanitizePath(
+        `${sampleAsset.parents.items[0]?.name ?? "Splice"}/${fileName(sampleAsset)}`
+    )
 
 async function ensureFileDirectoryExists(filePath: string) {
     const separator = sep()
@@ -72,7 +81,10 @@ export async function saveSample(sampleAsset: SampleAsset) {
         const trimSamples = config.cut_mp3_delay ? Math.floor(samples.sampleRate * 0.012) : 0
         
         const start = trimSamples
-        const end = (sampleAsset.duration / 1000) * samples.sampleRate + start
+        // Demos of MIDI and presets have no duration, keep all of them
+        const end = sampleAsset.duration
+            ? (sampleAsset.duration / 1000) * samples.sampleRate + start
+            : channel.length
         
         // Make sure we don't try to slice beyond the available data
         const safeEnd = Math.min(end, channel.length)

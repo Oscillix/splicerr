@@ -5,6 +5,8 @@
     import FolderPlus from "lucide-svelte/icons/folder-plus"
     import Check from "lucide-svelte/icons/check"
     import Plus from "lucide-svelte/icons/plus"
+    import Sparkles from "lucide-svelte/icons/sparkles"
+    import { findSimilar } from "$lib/shared/store.svelte"
     import { cn } from "$lib/utils"
     import type { SampleAsset } from "$lib/splice/types"
     import {
@@ -35,6 +37,16 @@
     role="presentation"
     onmousedown={(event) => event.stopPropagation()}
 >
+    <button
+        class="p-1.5 rounded-md hover:bg-background/60 text-muted-foreground hover:text-foreground"
+        title="Find similar (S)"
+        onclick={(event) => {
+            event.stopPropagation()
+            findSimilar(sampleAsset)
+        }}
+    >
+        <Sparkles class="size-4" />
+    </button>
     <button
         class={cn(
             "p-1.5 rounded-md hover:bg-background/60",

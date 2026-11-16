@@ -13,7 +13,7 @@
     import * as Tooltip from "$lib/components/ui/tooltip"
     import { dataStore, fetchAssets } from "$lib/shared/store.svelte"
     import TagBadge from "$lib/components/tag-badge.svelte"
-    import { assetIcons } from "$lib/shared/icons.svelte"
+    import { assetIconKey, assetIcons } from "$lib/shared/icons.svelte"
     import CircleX from "lucide-svelte/icons/circle-x"
     import VolumeX from "lucide-svelte/icons/volume-x"
     import Volume1 from "lucide-svelte/icons/volume-1"
@@ -94,11 +94,9 @@
             <div class="flex gap-4 items-center shrink min-w-64">
                 <PackPreview side="top" pack={currentPack} />
                 <div>
-                    {#if globalAudio.currentAsset.asset_category_slug in assetIcons}
+                    {#if assetIconKey(globalAudio.currentAsset) in assetIcons}
                         {@const Icon =
-                            assetIcons[
-                                globalAudio.currentAsset.asset_category_slug
-                            ]}
+                            assetIcons[assetIconKey(globalAudio.currentAsset)]}
                         <Icon class="group-hover:hidden" />
                     {:else}
                         <CircleX class="group-hover:hidden" />

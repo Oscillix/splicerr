@@ -9,6 +9,7 @@
         ["← / →", "Seek backward / forward"],
         ["Enter", "Play from the start"],
         ["L", "Like / unlike"],
+        ["S", "Find similar sounds"],
         ["D", "Save to the samples directory"],
         ["P", "Open the sample's pack"],
         ["/ or Ctrl+F", "Focus the search"],

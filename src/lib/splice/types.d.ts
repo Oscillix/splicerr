@@ -69,8 +69,11 @@ export type SampleAsset = {
     bpm?: number
     chord_type?: string
     key?: string
-    duration: number
-    asset_category_slug: AssetCategorySlug
+    // MIDI and presets have no duration, category or waveform
+    duration?: number
+    asset_category_slug?: AssetCategorySlug
+    // Presets only: the synth they are made for
+    asset_devices?: Array<{ device: { name: string } }>
 }
 
 export type PackAsset = {
@@ -158,7 +161,10 @@ export type AssetSortType =
     | "key"
     | "name"
 
-export type AssetTypeSlug = "sample" | "preset" | "pack"
+export type AssetTypeSlug = "sample" | "midi" | "preset" | "pack"
+
+// What the main search lists
+export type ContentType = "sample" | "midi" | "preset"
 
 export type AssetCategorySlug = "loop" | "oneshot"
 

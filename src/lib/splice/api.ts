@@ -27,8 +27,9 @@ export const SamplesSearch = {
         parent_asset_uuid: null,
         parent_asset_type: null,
         provider: null,
+        asset_type_slug: "sample",
     },
-    query: "query SamplesSearch($parent_asset_uuid: GUID, $query: String, $order: SortOrder = DESC, $sort: AssetSortType = popularity, $random_seed: String, $tags: [ID], $key: String, $chord_type: String, $bpm: String, $min_bpm: Int, $max_bpm: Int, $limit: Int = 50, $asset_category_slug: AssetCategorySlug, $page: Int = 1, $ac_uuid: String, $parent_asset_type: AssetTypeSlug, $provider: GUID) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: sample, query: $query, tag_ids: $tags, key: $key, chord_type: $chord_type, bpm: $bpm, min_bpm: $min_bpm, max_bpm: $max_bpm, asset_category_slug: $asset_category_slug, ac_uuid: $ac_uuid, provider: $provider}\n    children: {parent_asset_uuid: $parent_asset_uuid}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order, random_seed: $random_seed}\n    legacy: {parent_asset_type: $parent_asset_type}\n  ) {\n    ...assetDetails\n    __typename\n  }\n}\n\nfragment assetDetails on AssetPage {\n  ...assetPageItems\n  ...assetTagSummaries\n  pagination_metadata {\n    currentPage\n    totalPages\n    __typename\n  }\n  response_metadata {\n    records\n    __typename\n  }\n  __typename\n}\n\nfragment assetPageItems on AssetPage {\n  items {\n    ... on IAsset {\n      asset_type_slug\n      asset_prices {\n        amount\n        currency\n        __typename\n      }\n      uuid\n      name\n      tags {\n        uuid\n        label\n        __typename\n      }\n      files {\n        uuid\n        name\n        hash\n        path\n        asset_file_type_slug\n        url\n        __typename\n      }\n      __typename\n    }\n    ... on IAssetChild {\n      parents(filter: {asset_type_slug: pack}) {\n        items {\n          ... on PackAsset {\n            permalink_slug\n            permalink_base_url\n            uuid\n            name\n            provider {\n              uuid\n              name\n              permalink_slug\n              __typename\n            }\n            files {\n              uuid\n              path\n              asset_file_type_slug\n              url\n              __typename\n            }\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on SampleAsset {\n      bpm\n      chord_type\n      key\n      duration\n      uuid\n      name\n      asset_category_slug\n      __typename\n    }\n    ... on PresetAsset {\n      uuid\n      name\n      asset_devices {\n        uuid\n        device {\n          name\n          uuid\n          minimum_device_version\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on PackAsset {\n      uuid\n      name\n      provider {\n        name\n        permalink_slug\n        __typename\n      }\n      provider_uuid\n      uuid\n      permalink_slug\n      permalink_base_url\n      main_genre\n      __typename\n    }\n    __typename\n  }\n  __typename\n}\n\nfragment assetTagSummaries on AssetPage {\n  tag_summary {\n    count\n    tag {\n      uuid\n      label\n      taxonomy {\n        uuid\n        name\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  __typename\n}",
+    query: "query SamplesSearch($parent_asset_uuid: GUID, $query: String, $order: SortOrder = DESC, $sort: AssetSortType = popularity, $random_seed: String, $tags: [ID], $key: String, $chord_type: String, $bpm: String, $min_bpm: Int, $max_bpm: Int, $limit: Int = 50, $asset_category_slug: AssetCategorySlug, $page: Int = 1, $ac_uuid: String, $parent_asset_type: AssetTypeSlug, $provider: GUID, $asset_type_slug: AssetTypeSlug = sample) {\n  assetsSearch(\n    filter: {legacy: true, published: true, asset_type_slug: $asset_type_slug, query: $query, tag_ids: $tags, key: $key, chord_type: $chord_type, bpm: $bpm, min_bpm: $min_bpm, max_bpm: $max_bpm, asset_category_slug: $asset_category_slug, ac_uuid: $ac_uuid, provider: $provider}\n    children: {parent_asset_uuid: $parent_asset_uuid}\n    pagination: {page: $page, limit: $limit}\n    sort: {sort: $sort, order: $order, random_seed: $random_seed}\n    legacy: {parent_asset_type: $parent_asset_type}\n  ) {\n    ...assetDetails\n    __typename\n  }\n}\n\nfragment assetDetails on AssetPage {\n  ...assetPageItems\n  ...assetTagSummaries\n  pagination_metadata {\n    currentPage\n    totalPages\n    __typename\n  }\n  response_metadata {\n    records\n    __typename\n  }\n  __typename\n}\n\nfragment assetPageItems on AssetPage {\n  items {\n    ... on IAsset {\n      asset_type_slug\n      asset_prices {\n        amount\n        currency\n        __typename\n      }\n      uuid\n      name\n      tags {\n        uuid\n        label\n        __typename\n      }\n      files {\n        uuid\n        name\n        hash\n        path\n        asset_file_type_slug\n        url\n        __typename\n      }\n      __typename\n    }\n    ... on IAssetChild {\n      parents(filter: {asset_type_slug: pack}) {\n        items {\n          ... on PackAsset {\n            permalink_slug\n            permalink_base_url\n            uuid\n            name\n            provider {\n              uuid\n              name\n              permalink_slug\n              __typename\n            }\n            files {\n              uuid\n              path\n              asset_file_type_slug\n              url\n              __typename\n            }\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on SampleAsset {\n      bpm\n      chord_type\n      key\n      duration\n      uuid\n      name\n      asset_category_slug\n      __typename\n    }\n    ... on MidiAsset {\n      bpm\n      chord_type\n      key\n      uuid\n      name\n      __typename\n    }\n    ... on PresetAsset {\n      uuid\n      name\n      asset_devices {\n        uuid\n        device {\n          name\n          uuid\n          minimum_device_version\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    ... on PackAsset {\n      uuid\n      name\n      provider {\n        name\n        permalink_slug\n        __typename\n      }\n      provider_uuid\n      uuid\n      permalink_slug\n      permalink_base_url\n      main_genre\n      __typename\n    }\n    __typename\n  }\n  __typename\n}\n\nfragment assetTagSummaries on AssetPage {\n  tag_summary {\n    count\n    tag {\n      uuid\n      label\n      taxonomy {\n        uuid\n        name\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  __typename\n}",
 }
 
 export const CategoryList = {
@@ -137,13 +138,55 @@ export async function querySplice(
 
     let promise = inflightQueries.get(bodyText)
     if (!promise) {
-        promise = sendQuery(body, bodyText).finally(() =>
+        promise = sendWithRetry(body, bodyText).finally(() =>
             inflightQueries.delete(bodyText)
         )
         inflightQueries.set(bodyText, promise)
     }
     const json = await promise
     return json == null ? null : structuredClone(json)
+}
+
+// Answers normally take well under a second, but the bridge now and then loses a request
+// and it would sit until its timeout. After a few seconds without an answer a second copy
+// goes out, and whichever answers first wins. Errors get two more tries.
+const HEDGE_AFTER_MS = 4000
+
+function sendHedged(body: QueryTemplate, bodyText: string): Promise<any> {
+    return new Promise((resolve) => {
+        let settled = false
+        let pending = 0
+        let lastResult: any = null
+        const attempt = () => {
+            pending++
+            sendQuery(body, bodyText).then((json) => {
+                pending--
+                if (settled) return
+                if (json?.data && !json.errors?.length) {
+                    settled = true
+                    clearTimeout(hedge)
+                    resolve(json)
+                } else {
+                    lastResult = json
+                    if (!pending) {
+                        settled = true
+                        clearTimeout(hedge)
+                        resolve(lastResult)
+                    }
+                }
+            })
+        }
+        const hedge = setTimeout(() => !settled && attempt(), HEDGE_AFTER_MS)
+        attempt()
+    })
+}
+
+async function sendWithRetry(body: QueryTemplate, bodyText: string) {
+    for (let attempt = 0; ; attempt++) {
+        const json = await sendHedged(body, bodyText)
+        if ((json?.data && !json.errors?.length) || attempt >= 2) return json
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+    }
 }
 
 async function sendQuery(body: QueryTemplate, bodyText: string) {
@@ -169,7 +212,7 @@ async function sendQuery(body: QueryTemplate, bodyText: string) {
         }
         return json
     } catch (error) {
-        console.error("⚠️ Splice query failed", error)
+        console.error("⚠️ Splice query failed", String(error))
         return null
     }
 }

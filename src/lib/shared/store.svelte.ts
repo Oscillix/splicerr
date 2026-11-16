@@ -4,6 +4,7 @@ import type {
     AssetCategorySlug,
     AssetSortType,
     ChordType,
+    ContentType,
     Key,
     PackAsset,
     Provider,
@@ -49,6 +50,8 @@ export const keys = [
 export const chord_types = ["major", "minor"]
 
 export const queryStore = $state({
+    // Samples, MIDI or presets
+    content_type: "sample" as ContentType,
     query: "",
     sort: DEFAULT_SORT as AssetSortType,
     random_seed: randomSeed(),
@@ -73,7 +76,12 @@ const queryIdentity = $derived({
     order: queryStore.order,
     random_seed: queryStore.random_seed,
     tags: dataStore.tags,
-    asset_category_slug: queryStore.asset_category_slug,
+    asset_type_slug: queryStore.content_type,
+    // Loops / one-shots only exist for samples
+    asset_category_slug:
+        queryStore.content_type == "sample"
+            ? queryStore.asset_category_slug
+            : null,
     bpm: queryStore.bpm?.toString(),
     min_bpm: queryStore.min_bpm,
     max_bpm: queryStore.max_bpm,
@@ -104,6 +112,60 @@ export const searchByProvider = (provider: Provider) => {
     queryStore.pack = null
     fetchAssets()
 }
+
+// Switches the search between samples, MIDI and presets. Tags differ per type, so they reset.
+export const setContentType = (type: ContentType) => {
+    if (queryStore.content_type == type) return
+    queryStore.content_type = type
+    dataStore.tags = []
+    fetchAssets()
+}
+
+// Splice's own "similar sounds" needs an account. This searches for the same kind of
+// sound instead: same type, its most specific tags, and its key (and tempo for loops).
+export const findSimilar = (asset: SampleAsset) => {
+    const type = (asset.asset_type_slug ?? "sample") as ContentType
+    queryStore.content_type = ["sample", "midi", "preset"].includes(type)
+        ? type
+        : "sample"
+    queryStore.query = ""
+    queryStore.pack = null
+    queryStore.provider = null
+    queryStore.sort = "relevance"
+    queryStore.order = "DESC"
+    queryStore.asset_category_slug = asset.asset_category_slug ?? null
+    // Tags are listed broad to specific (drums, snares, ...), the last ones say the most
+    dataStore.tags = asset.tags.slice(-3).map((tag) => tag.uuid)
+    const key = asset.key?.toUpperCase().replace("♯", "#")
+    queryStore.key = (keys as readonly string[]).includes(key ?? "")
+        ? (key as Key)
+        : null
+    queryStore.chord_type = queryStore.key
+        ? ((asset.chord_type as ChordType) ?? null)
+        : null
+    queryStore.bpm = null
+    queryStore.min_bpm = null
+    queryStore.max_bpm = null
+    if (asset.bpm && asset.asset_category_slug != "oneshot") {
+        // A few BPM either way still fits the groove
+        queryStore.min_bpm = asset.bpm - 3
+        queryStore.max_bpm = asset.bpm + 3
+    }
+    fetchAssets()
+}
+
+// The playable preview and the waveform data, found by kind rather than position
+export const previewFile = (asset: SampleAsset) =>
+    asset.files.find((file) => file.asset_file_type_slug == "preview_mp3") ??
+    asset.files[0]
+export const waveformFile = (asset: SampleAsset) =>
+    asset.files.find((file) => file.asset_file_type_slug == "waveform")
+
+// Only sample previews are scrambled, MIDI and preset demos are plain MP3s
+const decodePreview = (asset: SampleAsset, data: Uint8Array) =>
+    (asset.asset_type_slug ?? "sample") == "sample"
+        ? descrambleSample(data)
+        : data
 
 const dedupeByUuid = (items: SampleAsset[]) => {
     const seen = new Set<string>()
@@ -257,8 +319,8 @@ export async function fetchDescrambledSample(sampleAsset: SampleAsset) {
             await (await window.fetch(existingBlobURL)).arrayBuffer()
         )
     }
-    const response = await fetch(sampleAsset.files[0].url)
-    return descrambleSample(new Uint8Array(await response.arrayBuffer()))
+    const response = await fetch(previewFile(sampleAsset).url)
+    return decodePreview(sampleAsset, new Uint8Array(await response.arrayBuffer()))
 }
 
 // Previews are small (~100 KB), so keep the recently used ones around instead of
@@ -296,10 +358,10 @@ export function getDescrambledSampleURL(
     let promise = inflightSamples.get(uuid)
     if (!promise) {
         promise = (async () => {
-            const response = await fetch(sampleAsset.files[0].url)
+            const response = await fetch(previewFile(sampleAsset).url)
             if (!response.ok) throw new Error(`HTTP ${response.status}`)
             const data = new Uint8Array(await response.arrayBuffer())
-            const blob = new Blob([descrambleSample(data)], {
+            const blob = new Blob([decodePreview(sampleAsset, data) as BlobPart], {
                 type: "audio/mp3",
             })
             const blobURL = window.URL.createObjectURL(blob)

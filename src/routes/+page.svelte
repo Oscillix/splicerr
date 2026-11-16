@@ -33,7 +33,9 @@
         randomSeed,
         searchInPack,
         prefetchSample,
+        findSimilar,
     } from "$lib/shared/store.svelte"
+    import ContentTypeSwitch from "$lib/components/content-type-switch.svelte"
     import SettingsDialog from "$lib/components/settings-dialog.svelte"
     import KeySelect from "$lib/components/key-select.svelte"
     import TagSearch from "$lib/components/tag-search.svelte"
@@ -247,6 +249,12 @@
                 event.preventDefault()
                 saveCurrent(current)
                 break
+            case "s":
+            case "S":
+                if (!current) break
+                event.preventDefault()
+                findSimilar(current)
+                break
             case "p":
             case "P": {
                 const pack = current?.parents.items[0]
@@ -300,6 +308,7 @@
     <div class="flex flex-col p-4 gap-4">
         <div class="flex gap-4 justify-between items-center">
             <SettingsDialog />
+            <ContentTypeSwitch />
             <SearchInput
                 bind:value={queryStore.query}
                 onsubmit={fetchAssets}
@@ -317,10 +326,12 @@
                 bind:max_bpm={queryStore.max_bpm}
                 onsubmit={fetchAssets}
             />
-            <AssetCategorySelect
-                bind:asset_category_slug={queryStore.asset_category_slug}
-                onselect={fetchAssets}
-            />
+            {#if queryStore.content_type == "sample"}
+                <AssetCategorySelect
+                    bind:asset_category_slug={queryStore.asset_category_slug}
+                    onselect={fetchAssets}
+                />
+            {/if}
             <ShortcutsHelp />
         </div>
 
