@@ -1,6 +1,6 @@
 <script lang="ts">
-    import X from "lucide-svelte/icons/x"
-    import Building from "lucide-svelte/icons/building-2"
+    import X from "@lucide/svelte/icons/x"
+    import Building from "@lucide/svelte/icons/building-2"
     import { queryStore, fetchAssets } from "$lib/shared/store.svelte"
 
     // The pack and label headers show their own scope. The chip is only needed for

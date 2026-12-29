@@ -4,22 +4,26 @@
     import TagBadge from "$lib/components/tag-badge.svelte"
     import Waveform from "$lib/components/waveform.svelte"
     import type { SampleAsset } from "$lib/splice/types"
-    import CircleX from "lucide-svelte/icons/circle-x"
-    import Pause from "lucide-svelte/icons/pause"
-    import Play from "lucide-svelte/icons/play"
+    import CircleX from "@lucide/svelte/icons/circle-x"
+    import Pause from "@lucide/svelte/icons/pause"
+    import Play from "@lucide/svelte/icons/play"
+    import Check from "@lucide/svelte/icons/check"
     import Button from "$lib/components/ui/button/button.svelte"
     import * as Tooltip from "$lib/components/ui/tooltip/index.js"
-    import LoaderCircle from "lucide-svelte/icons/loader-circle"
+    import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import {
         dataStore,
         fetchAssets,
         prefetchSample,
+        queryStore,
         waveformFile,
     } from "$lib/shared/store.svelte"
-    import { cn, formatKey } from "$lib/utils"
+    import { cn, formatDuration, formatKey, getKeyMatch } from "$lib/utils"
     import { loading } from "$lib/shared/loading.svelte"
     import { assetIconKey, assetIcons } from "$lib/shared/icons.svelte"
-    import {handleSampleDrag} from "$lib/shared/drag.svelte"
+    import { handleSampleDrag } from "$lib/shared/drag.svelte"
+    import { checkSampleSaved, getSavedSamplePath } from "$lib/shared/files.svelte"
+    import { revealItemInDir } from "@tauri-apps/plugin-opener"
     import SampleActions from "$lib/components/sample-actions.svelte"
 
     let {
@@ -40,36 +44,44 @@
     $effect(() => () => clearTimeout(hoverTimer))
 
     $effect(() => {
-        if (selected) {
+        if (selected && playButtonRef) {
             playButtonRef.focus({ preventScroll: true })
         }
+    })
+
+    $effect(() => {
+        checkSampleSaved(sampleAsset)
     })
 
     const pack = $derived(sampleAsset.parents.items[0])
     const waveform = $derived(waveformFile(sampleAsset))
     const device = $derived(sampleAsset.asset_devices?.[0]?.device.name)
     const iconKey = $derived(assetIconKey(sampleAsset))
-    const name = $derived(sampleAsset.name.split("/").slice(-1))
-
-    const millisToMinutesAndSeconds = (millis: number) => {
-        var minutes = Math.floor(millis / 60000)
-        var seconds = Math.floor((millis % 60000) / 1000)
-        return minutes + ":" + (seconds < 10 ? "0" : "") + seconds
-    }
+    const RowIcon = $derived(iconKey in assetIcons ? assetIcons[iconKey] : CircleX)
+    const name = $derived(sampleAsset.name.split("/").slice(-1)[0])
+    const savedPath = $derived(getSavedSamplePath(sampleAsset.uuid))
+    const keyMatch = $derived(
+        queryStore.key
+            ? getKeyMatch(
+                  sampleAsset.key,
+                  sampleAsset.chord_type,
+                  queryStore.key,
+                  queryStore.chord_type
+              )
+            : null
+    )
 </script>
 
 <button
     class={cn(
-        // content-visibility skips layout and paint for rows far off screen
-        "flex gap-4 items-center justify-between p-1 rounded-lg focus:outline-none cursor-grab [content-visibility:auto] [contain-intrinsic-size:auto_56px]",
-        selected && "bg-muted",
+        "group/row flex gap-4 items-center justify-between px-1.5 h-[56px] w-full rounded-lg focus:outline-none cursor-grab transition-colors duration-100",
+        selected ? "bg-muted" : "hover:bg-muted/45",
         className
     )}
     id={`sample-list-entry-${sampleAsset.uuid}`}
     draggable="true"
     tabindex="-1"
     onmouseenter={() => {
-        // Resting on a row for a moment downloads its preview, so the click plays instantly
         clearTimeout(hoverTimer)
         hoverTimer = setTimeout(() => prefetchSample(sampleAsset), 120)
     }}
@@ -85,7 +97,7 @@
         size="icon-lg"
         onclick={() =>
             playing
-                ? globalAudio.ref.pause()
+                ? globalAudio.ref?.pause()
                 : globalAudio.playSampleAsset(sampleAsset)}
     >
         {#if (selected && globalAudio.loading) || (loading.samplesCount && loading.samples.has(sampleAsset.uuid))}
@@ -94,25 +106,23 @@
             <Pause />
         {:else}
             <Play class="group-hover:block hidden" />
-            {#if iconKey in assetIcons}
-                {@const Icon = assetIcons[iconKey]}
-                <Icon class="group-hover:hidden" />
-            {:else}
-                <CircleX class="group-hover:hidden" />
-            {/if}
+            <RowIcon class="group-hover:hidden" />
         {/if}
     </Button>
     <div class="min-w-32 w-96 flex-[3_1_auto] overflow-clip">
         <div
             class={cn(
-                "text-left relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-gradient-to-r after:from-transparent after:pointer-events-none",
-                selected ? " after:to-muted" : "after:to-background"
+                "text-left relative after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-5 after:bg-gradient-to-r after:from-transparent after:pointer-events-none",
+                selected ? "after:to-muted" : "after:to-background group-hover/row:after:to-transparent"
             )}
         >
-            <Tooltip.Provider>
+            <div class="flex items-center gap-1.5 min-w-0">
                 <Tooltip.Root>
                     <Tooltip.Trigger
-                        class="overflow-clip text-nowrap cursor-grab"
+                        class={cn(
+                            "overflow-clip text-nowrap text-sm cursor-grab truncate",
+                            selected ? "font-medium text-foreground" : "text-foreground/90"
+                        )}
                     >
                         {name}
                     </Tooltip.Trigger>
@@ -120,28 +130,46 @@
                         {name}
                     </Tooltip.Content>
                 </Tooltip.Root>
-            </Tooltip.Provider>
-            <div class="flex gap-0.5 text-xs overflow-clip text-nowrap">
+                {#if savedPath}
+                    <span
+                        role="button"
+                        tabindex="-1"
+                        title="Saved locally — click to show in Finder"
+                        class="shrink-0 inline-flex items-center justify-center rounded-full bg-muted/80 p-0.5 text-foreground/75 hover:text-foreground hover:bg-accent transition-colors"
+                        onmousedown={(e) => e.stopPropagation()}
+                        onclick={(e) => {
+                            e.stopPropagation()
+                            revealItemInDir(savedPath)
+                        }}
+                        onkeydown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                                e.stopPropagation()
+                                revealItemInDir(savedPath)
+                            }
+                        }}
+                    >
+                        <Check class="size-3" />
+                    </span>
+                {/if}
+            </div>
+            <div class="flex gap-0.5 text-xs overflow-clip text-nowrap mt-0.5">
                 {#if device}
                     <span
                         class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-foreground"
                         title="Made for {device}">{device}</span
                     >
                 {/if}
-                {#each sampleAsset.tags as tag}
-                    {@const active = dataStore.tags.includes(tag.uuid)}
-                    {@const tag_summary_tag = dataStore.tag_summary.find(
-                        (t: any) => t.tag.uuid == tag.uuid
-                    )}
+                {#each sampleAsset.tags as tag (tag.uuid)}
                     <TagBadge
                         label={tag.label}
                         variant="ghost"
                         class="px-1 py-0.5 h-auto"
-                        count={tag_summary_tag?.count ?? 0}
+                        count={dataStore.tag_summary.find(
+                            (t) => t.tag.uuid == tag.uuid
+                        )?.count ?? 0}
                         onclick={() => {
-                            if (!active) {
+                            if (!dataStore.tags.includes(tag.uuid)) {
                                 dataStore.tags.push(tag.uuid)
-                                // updateTagSummary()
                                 fetchAssets()
                             }
                         }}
@@ -151,38 +179,48 @@
         </div>
     </div>
     {#if waveform && sampleAsset.duration}
-        {@const duration = sampleAsset.duration}
         <Waveform
             src={waveform.url}
             progress={selected ? globalAudio.progress() : 0}
             onseek={(progress) => {
-                const startTime = progress * (duration / 1000)
+                const startTime = progress * ((sampleAsset.duration ?? 0) / 1000)
                 globalAudio.playSampleAsset(sampleAsset, startTime)
             }}
-            class="min-w-32 w-[150px] h-12 flex-grow md:block hidden"
+            class="min-w-32 w-[150px] h-11 flex-grow md:block hidden"
         />
     {:else}
-        <!-- MIDI and preset demos have no waveform data, a progress bar stands in -->
         <div class="min-w-32 w-[150px] flex-grow md:flex hidden items-center">
             <div class="h-1 w-full rounded-full bg-muted overflow-hidden">
                 <div
-                    class="h-full bg-primary"
+                    class="h-full bg-primary transition-[width]"
                     style="width: {selected ? globalAudio.progress() * 100 : 0}%"
                 ></div>
             </div>
         </div>
     {/if}
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
-        {sampleAsset.duration
-            ? millisToMinutesAndSeconds(sampleAsset.duration)
-            : "--"}
+    <div class="text-muted-foreground text-sm tabular-nums flex-shrink-0 w-14 flex-grow">
+        {formatDuration(sampleAsset.duration)}
     </div>
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
+    <div
+        class={cn(
+            "text-sm tabular-nums flex-shrink-0 w-14 flex-grow",
+            keyMatch === "exact"
+                ? "text-foreground font-medium"
+                : keyMatch === "relative"
+                  ? "text-foreground/75"
+                  : "text-muted-foreground"
+        )}
+        title={keyMatch === "exact"
+            ? "Exact key match"
+            : keyMatch === "relative"
+              ? "Relative key match"
+              : undefined}
+    >
         {(sampleAsset.key &&
             formatKey(sampleAsset.key, sampleAsset.chord_type)) ??
             "--"}
     </div>
-    <div class="text-muted-foreground flex-shrink-0 w-14 flex-grow">
+    <div class="text-muted-foreground text-sm tabular-nums flex-shrink-0 w-14 flex-grow">
         {sampleAsset.bpm ?? "--"}
     </div>
     <SampleActions {sampleAsset} />

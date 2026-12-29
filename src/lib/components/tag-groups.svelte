@@ -1,7 +1,7 @@
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js"
-    import Check from "lucide-svelte/icons/check"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
+    import Check from "@lucide/svelte/icons/check"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import { cn } from "$lib/utils"
     import type { TagSummaryEntry } from "$lib/splice/types"
     import { dataStore, fetchAssets } from "$lib/shared/store.svelte"
@@ -89,29 +89,34 @@
                 </button>
             {/snippet}
         </Popover.Trigger>
-        <Popover.Content class="w-[240px] p-1" align="start">
-            <div class="flex items-center justify-between px-2 py-1">
-                <span class="text-xs text-muted-foreground">{group.label}</span>
+        <Popover.Content class="w-[240px] p-1 shadow-xl" align="start">
+            <div class="flex items-center justify-between px-2 py-1.5 border-b mb-1">
+                <span class="text-xs font-medium text-muted-foreground">{group.label}</span>
                 {#if group.active}
                     <button
-                        class="text-xs text-muted-foreground hover:text-foreground"
+                        class="text-xs text-muted-foreground hover:text-foreground transition-colors"
                         onclick={() => clearGroup(group.entries)}>Clear</button
                     >
                 {/if}
             </div>
-            <div class="max-h-72 overflow-y-auto">
+            <div class="max-h-64 overflow-y-auto pr-0.5">
                 {#each group.entries as { tag, count } (tag.uuid)}
-                    {@const active = dataStore.tags.includes(tag.uuid)}
                     <button
-                        class="flex w-full items-center gap-2 rounded px-2 h-7 text-sm hover:bg-muted text-left"
+                        class={cn(
+                            "flex w-full items-center gap-2 rounded px-2 h-7 text-sm hover:bg-muted text-left transition-colors",
+                            dataStore.tags.includes(tag.uuid) && "bg-muted/60 text-foreground"
+                        )}
                         onclick={() => toggle(tag.uuid)}
                     >
                         <Check
-                            class={cn("size-4 shrink-0", !active && "text-transparent")}
+                            class={cn(
+                                "size-3.5 shrink-0",
+                                !dataStore.tags.includes(tag.uuid) && "text-transparent"
+                            )}
                         />
                         <span class="truncate flex-grow">{tag.label}</span>
                         {#if count}
-                            <span class="text-xs text-muted-foreground"
+                            <span class="text-xs text-muted-foreground tabular-nums"
                                 >{count.toLocaleString()}</span
                             >
                         {/if}

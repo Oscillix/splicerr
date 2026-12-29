@@ -22,28 +22,26 @@
     } = $props()
 </script>
 
-<Tooltip.Provider>
-    <Tooltip.Root>
-        <Tooltip.Trigger class="focus:outline-none" tabindex={-1}>
-            <Button
-                class={cn(
-                    "px-2 min-w-14 h-6 justify-center shrink-0",
-                    !active && "text-muted-foreground",
-                    variant == "ghost" &&
-                        "text-muted-foreground hover:bg-secondary/80 border-transparent hover:text-accent-foreground",
-                    className
-                )}
-                variant={active
-                    ? "default"
-                    : variant == "default"
-                      ? "outline"
-                      : "ghost"}
-                {onclick}
-                >{label}
-            </Button>
-        </Tooltip.Trigger>
-        <Tooltip.Content>
-            <p>{count} Samples</p>
-        </Tooltip.Content>
-    </Tooltip.Root>
-</Tooltip.Provider>
+<Tooltip.Root>
+    <Tooltip.Trigger class="focus:outline-none" tabindex={-1}>
+        <Button
+            class={cn(
+                "px-2 min-w-14 h-6 justify-center shrink-0",
+                !active && "text-muted-foreground",
+                variant == "ghost" &&
+                    "text-muted-foreground hover:bg-secondary/80 border-transparent hover:text-accent-foreground",
+                className
+            )}
+            variant={active
+                ? "default"
+                : variant == "default"
+                  ? "outline"
+                  : "ghost"}
+            {onclick}
+            >{label}
+        </Button>
+    </Tooltip.Trigger>
+    <Tooltip.Content>
+        <p class="tabular-nums">{count.toLocaleString()} samples</p>
+    </Tooltip.Content>
+</Tooltip.Root>

@@ -1,8 +1,8 @@
-import Settings2 from "lucide-svelte/icons/settings-2"
-import DiscAlbum from "lucide-svelte/icons/disc-album"
-import AudioLines from "lucide-svelte/icons/audio-lines"
-import Repeat from "lucide-svelte/icons/repeat"
-import Piano from "lucide-svelte/icons/piano"
+import Settings2 from "@lucide/svelte/icons/settings-2"
+import DiscAlbum from "@lucide/svelte/icons/disc-album"
+import AudioLines from "@lucide/svelte/icons/audio-lines"
+import Repeat from "@lucide/svelte/icons/repeat"
+import Piano from "@lucide/svelte/icons/piano"
 
 import type { SampleAsset } from "$lib/splice/types"
 

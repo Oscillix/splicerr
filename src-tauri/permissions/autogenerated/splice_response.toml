@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-splice-response"
+description = "Enables the splice_response command without any pre-configured scope."
+commands.allow = ["splice_response"]
+
+[[permission]]
+identifier = "deny-splice-response"
+description = "Denies the splice_response command without any pre-configured scope."
+commands.deny = ["splice_response"]

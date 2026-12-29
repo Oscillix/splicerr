@@ -115,6 +115,7 @@ const CACHE_TTL = 10 * 60 * 1000
 const MAX_CACHED_QUERIES = 150
 const queryCache = new Map<string, { time: number; json: any }>()
 const inflightQueries = new Map<string, Promise<any>>()
+export let lastQueryError: string | null = null
 
 export async function querySplice(
     template: QueryTemplate,
@@ -150,7 +151,7 @@ export async function querySplice(
 // Answers normally take well under a second, but the bridge now and then loses a request
 // and it would sit until its timeout. After a few seconds without an answer a second copy
 // goes out, and whichever answers first wins. Errors get two more tries.
-const HEDGE_AFTER_MS = 4000
+const HEDGE_AFTER_MS = 8000
 
 function sendHedged(body: QueryTemplate, bodyText: string): Promise<any> {
     return new Promise((resolve) => {
@@ -205,14 +206,18 @@ async function sendQuery(body: QueryTemplate, bodyText: string) {
         console.log("📬 Received", json, "after", Date.now() - startTime, "ms")
         // Only cache complete answers, never errors
         if (json?.data && !json.errors?.length) {
+            lastQueryError = null
             queryCache.set(bodyText, { time: Date.now(), json })
             if (queryCache.size > MAX_CACHED_QUERIES) {
                 queryCache.delete(queryCache.keys().next().value!)
             }
+        } else if (json?.errors?.length) {
+            lastQueryError = json.errors[0]?.message ?? "Unknown GraphQL error"
         }
         return json
     } catch (error) {
-        console.error("⚠️ Splice query failed", String(error))
+        lastQueryError = error instanceof Error ? error.message : String(error)
+        console.error("⚠️ Splice query failed", lastQueryError)
         return null
     }
 }

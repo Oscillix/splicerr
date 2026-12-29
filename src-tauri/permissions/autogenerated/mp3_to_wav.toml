@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mp3-to-wav"
+description = "Enables the mp3_to_wav command without any pre-configured scope."
+commands.allow = ["mp3_to_wav"]
+
+[[permission]]
+identifier = "deny-mp3-to-wav"
+description = "Denies the mp3_to_wav command without any pre-configured scope."
+commands.deny = ["mp3_to_wav"]

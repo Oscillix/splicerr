@@ -1,11 +1,11 @@
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Input } from "$lib/components/ui/input/index.js"
-    import Heart from "lucide-svelte/icons/heart"
-    import FolderPlus from "lucide-svelte/icons/folder-plus"
-    import Check from "lucide-svelte/icons/check"
-    import Plus from "lucide-svelte/icons/plus"
-    import Sparkles from "lucide-svelte/icons/sparkles"
+    import Heart from "@lucide/svelte/icons/heart"
+    import FolderPlus from "@lucide/svelte/icons/folder-plus"
+    import Check from "@lucide/svelte/icons/check"
+    import Plus from "@lucide/svelte/icons/plus"
+    import Sparkles from "@lucide/svelte/icons/sparkles"
     import { findSimilar } from "$lib/shared/store.svelte"
     import { cn } from "$lib/utils"
     import type { SampleAsset } from "$lib/splice/types"
@@ -51,7 +51,7 @@
         class={cn(
             "p-1.5 rounded-md hover:bg-background/60",
             liked
-                ? "text-red-500"
+                ? "text-destructive"
                 : "text-muted-foreground hover:text-foreground"
         )}
         title={liked ? "Unlike (L)" : "Like (L)"}
@@ -86,13 +86,16 @@
         <Popover.Content class="w-[220px] p-2 flex flex-col gap-1" align="end">
             <p class="text-xs text-muted-foreground px-1">Add to collection</p>
             {#each library.collections as collection (collection.id)}
-                {@const added = inCollection(collection.id, sampleAsset.uuid)}
                 <button
                     class="flex items-center gap-2 rounded px-1 h-7 text-sm hover:bg-muted text-left"
                     onclick={() => toggleInCollection(collection.id, sampleAsset)}
                 >
                     <Check
-                        class={cn("size-4 shrink-0", !added && "text-transparent")}
+                        class={cn(
+                            "size-4 shrink-0",
+                            !inCollection(collection.id, sampleAsset.uuid) &&
+                                "text-transparent"
+                        )}
                     />
                     <span class="truncate flex-grow">{collection.name}</span>
                 </button>

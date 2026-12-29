@@ -9,14 +9,14 @@
     import { fetch } from "@tauri-apps/plugin-http"
     import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener"
     import { Button } from "$lib/components/ui/button/index.js"
-    import Play from "lucide-svelte/icons/play"
-    import Pause from "lucide-svelte/icons/pause"
-    import Download from "lucide-svelte/icons/download"
-    import ExternalLink from "lucide-svelte/icons/external-link"
-    import FolderOpen from "lucide-svelte/icons/folder-open"
-    import LoaderCircle from "lucide-svelte/icons/loader-circle"
-    import X from "lucide-svelte/icons/x"
-    import Building from "lucide-svelte/icons/building-2"
+    import Play from "@lucide/svelte/icons/play"
+    import Pause from "@lucide/svelte/icons/pause"
+    import Download from "@lucide/svelte/icons/download"
+    import ExternalLink from "@lucide/svelte/icons/external-link"
+    import FolderOpen from "@lucide/svelte/icons/folder-open"
+    import LoaderCircle from "@lucide/svelte/icons/loader-circle"
+    import X from "@lucide/svelte/icons/x"
+    import Building from "@lucide/svelte/icons/building-2"
     import {
         dataStore,
         fetchAssets,
@@ -124,7 +124,7 @@
             (data[0] == 0x49 && data[1] == 0x44 && data[2] == 0x33) || // ID3
             (data[0] == 0xff && (data[1] & 0xe0) == 0xe0) // frame sync
         const bytes = isMP3 ? data : descrambleSample(data)
-        return URL.createObjectURL(new Blob([bytes], { type: "audio/mp3" }))
+        return URL.createObjectURL(new Blob([bytes as BlobPart], { type: "audio/mp3" }))
     }
 
     async function toggleDemo() {
@@ -188,74 +188,76 @@
     }
 </script>
 
-<div class="relative overflow-hidden rounded-lg border">
+<div class="relative overflow-hidden rounded-lg border bg-card">
     {#if banner}
         <img
             src={banner}
             alt=""
-            class="absolute inset-0 size-full object-cover opacity-25 blur-sm scale-110"
+            class="absolute inset-0 size-full object-cover opacity-20 blur-md scale-110"
             draggable="false"
         />
     {/if}
     <div
-        class="relative flex gap-4 p-3 bg-gradient-to-r from-background via-background/80 to-background/40"
+        class="relative flex gap-3.5 p-3 bg-gradient-to-r from-background/95 via-background/85 to-background/60"
     >
         <img
             src={cover}
             alt={name}
-            class="size-28 rounded-md object-cover shrink-0 bg-muted"
+            class="size-24 rounded-md object-cover shrink-0 bg-muted ring-1 ring-[var(--gray-a5)]"
             draggable="false"
         />
         <div class="flex flex-col gap-1 min-w-0 flex-grow">
             <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-grow">
-                    <p class="text-xs text-muted-foreground">Pack</p>
-                    <h2 class="text-lg font-bold leading-tight truncate">
+                    <p class="text-[11px] font-medium text-muted-foreground tracking-wide uppercase">Pack</p>
+                    <h2 class="text-base font-semibold leading-snug tracking-tight truncate">
                         {name}
                     </h2>
                 </div>
                 <Button
                     variant="ghost"
                     size="icon"
-                    class="shrink-0 size-7"
-                    title="Close pack"
+                    class="shrink-0 size-7 text-muted-foreground hover:text-foreground"
+                    title="Close pack (Esc)"
                     onclick={() => {
                         stopDemo()
                         queryStore.pack = null
                         fetchAssets()
                     }}
                 >
-                    <X />
+                    <X class="size-4" />
                 </Button>
             </div>
             <div
-                class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground"
             >
                 {#if provider}
                     <button
-                        class="flex items-center gap-1 hover:text-foreground hover:underline"
+                        class="flex items-center gap-1 hover:text-foreground hover:underline underline-offset-2 transition-colors"
                         title="More from this label"
                         onclick={() => searchByProvider(provider)}
                     >
                         <Building class="size-3.5" />
                         {provider.name}
                     </button>
+                    <span class="opacity-40">·</span>
                 {/if}
                 {#if info.main_genre}
                     <span class="capitalize">{info.main_genre}</span>
+                    <span class="opacity-40">·</span>
                 {/if}
-                <span>
+                <span class="tabular-nums">
                     {(sampleCount ?? dataStore.total_records).toLocaleString()} samples
                 </span>
             </div>
             {#if paragraphs.length}
-                <div class="flex items-end gap-2">
+                <div class="flex flex-col items-start gap-0.5 max-w-3xl">
                     <div
                         bind:this={descriptionRef}
                         class={cn(
-                            "text-xs text-muted-foreground min-w-0 max-w-3xl",
+                            "text-xs leading-relaxed text-muted-foreground min-w-0 w-full",
                             expanded
-                                ? "flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-2"
+                                ? "flex flex-col gap-1.5 max-h-32 overflow-y-auto pr-2"
                                 : "line-clamp-2"
                         )}
                     >
@@ -270,15 +272,15 @@
                     </div>
                     {#if overflowing || expanded}
                         <button
-                            class="shrink-0 text-xs text-foreground/80 hover:text-foreground hover:underline underline-offset-2"
+                            class="text-[11px] font-medium text-foreground/75 hover:text-foreground hover:underline underline-offset-2 transition-colors"
                             onclick={() => (expanded = !expanded)}
                         >
-                            {expanded ? "Less" : "More"}
+                            {expanded ? "Show less" : "Show more"}
                         </button>
                     {/if}
                 </div>
             {/if}
-            <div class="flex flex-wrap items-center gap-2 mt-auto pt-1">
+            <div class="flex flex-wrap items-center gap-1.5 mt-auto pt-1.5">
                 {#if demo}
                     <Button
                         variant="secondary"
@@ -353,12 +355,11 @@
                         </span>
                     {/if}
                     {#if download?.folder && download.done > 0}
-                        {@const folder = download.folder}
                         <Button
                             variant="ghost"
                             size="sm"
                             class="h-7"
-                            onclick={() => revealItemInDir(folder)}
+                            onclick={() => download?.folder && revealItemInDir(download.folder)}
                         >
                             <FolderOpen /> Show folder
                         </Button>

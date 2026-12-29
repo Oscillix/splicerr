@@ -1,6 +1,6 @@
 <script lang="ts">
     import * as Select from "$lib/components/ui/select/index"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import { cn } from "$lib/utils"
     import type { SortOrder } from "$lib/splice/types"
 
@@ -15,71 +15,39 @@
     } = $props()
 
     const options = [
-        {
-            value: "random",
-            label: "Random",
-        },
-        {
-            value: "relevance",
-            label: "Most relevant",
-        },
-        {
-            value: "popularity",
-            label: "Most popular",
-        },
-        {
-            value: "recency",
-            label: "Most recent",
-        },
+        { value: "random", label: "Random" },
+        { value: "relevance", label: "Most relevant" },
+        { value: "popularity", label: "Most popular" },
+        { value: "recency", label: "Most recent" },
     ]
 
     const ordered = [
-        {
-            value: "name",
-            label: "Filename",
-        },
-        {
-            value: "duration",
-            label: "Time",
-        },
-        {
-            value: "key",
-            label: "Key",
-        },
-        {
-            value: "bpm",
-            label: "BPM",
-        },
+        { value: "name", label: "Filename" },
+        { value: "duration", label: "Time" },
+        { value: "key", label: "Key" },
+        { value: "bpm", label: "BPM" },
     ]
 
-    let triggerLabel = $state("")
-    let showOrder = $state(false)
-
-    $effect(() => {
-        const orderedLabel = ordered.find(
-            (option) => option.value === sort
-        )?.label
-        if (orderedLabel) {
-            triggerLabel = orderedLabel
-            showOrder = true
-        } else {
-            triggerLabel =
-                options.find((option) => option.value === sort)?.label ??
-                "Sort by..."
-            showOrder = false
-        }
-    })
+    const orderedLabel = $derived(
+        ordered.find((option) => option.value === sort)?.label
+    )
+    const showOrder = $derived(Boolean(orderedLabel))
+    const triggerLabel = $derived(
+        orderedLabel ??
+            options.find((option) => option.value === sort)?.label ??
+            "Sort by..."
+    )
 </script>
 
 <Select.Root type="single" bind:value={sort} onValueChange={() => onselect()}>
-    <Select.Trigger class="w-[180px]">
-        <div class="flex items-center">
+    <Select.Trigger class="w-[156px]">
+        <div class="flex items-center gap-1">
             {triggerLabel}
             {#if showOrder}
                 <ChevronDown
-                    size="18"
+                    size="16"
                     class={cn(
-                        "transition-transform ease-in-out",
+                        "transition-transform duration-150 ease-in-out",
                         order == "ASC" ? "rotate-[-180deg]" : ""
                     )}
                 />

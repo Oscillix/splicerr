@@ -1,12 +1,21 @@
 import { defineConfig } from "vite"
 import { sveltekit } from "@sveltejs/kit/vite"
+import adapter from "@sveltejs/adapter-static"
+import tailwindcss from "@tailwindcss/vite"
 
-// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-    plugins: [sveltekit()],
+    plugins: [
+        tailwindcss(),
+        sveltekit({
+            adapter: adapter(),
+            alias: {
+                $lib: "./src/lib",
+            },
+        }),
+    ],
 
     // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
     //

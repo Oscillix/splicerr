@@ -10,6 +10,8 @@
     } from "$lib/shared/config.svelte"
     import { onMount } from "svelte"
     import { loadLibrary } from "$lib/shared/library.svelte"
+    import * as Tooltip from "$lib/components/ui/tooltip"
+    import Toaster from "$lib/components/toaster.svelte"
 
     let { children } = $props()
 
@@ -30,4 +32,7 @@
 </script>
 
 <ModeWatcher />
-{@render children?.()}
+<Tooltip.Provider delayDuration={300}>
+    {@render children?.()}
+    <Toaster />
+</Tooltip.Provider>

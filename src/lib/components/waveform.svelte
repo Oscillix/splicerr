@@ -1,6 +1,6 @@
 <script lang="ts" module>
     import { fetch } from "@tauri-apps/plugin-http"
-    import pako from "pako"
+    import { inflate } from "pako"
     // Shared by every row: a sample shown again (another search, a pack, likes, history)
     // never downloads its waveform twice. Paths are cached, not the raw 800 points.
     const MAX_CACHED_WAVEFORMS = 600
@@ -45,9 +45,9 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         let data: number[]
         if (response.headers.get("content-encoding") == "gzip") {
-            const inflated = pako.inflate(
+            const inflated = inflate(
                 new Uint8Array(await response.arrayBuffer()),
-                { to: "string" }
+                { toText: true }
             )
             data = JSON.parse(inflated)
         } else {
@@ -79,7 +79,6 @@
 <script lang="ts">
     import { loading } from "$lib/shared/loading.svelte"
     import { uid } from "$lib/shared/uid"
-    import { inview } from "svelte-inview"
     import { cn } from "$lib/utils"
     import { untrack } from "svelte"
 
@@ -106,6 +105,17 @@
     let failedSrc = ""
 
     const loaded = $derived(pathSrc == src && path != null)
+
+    const observeInView = (node: HTMLElement) => {
+        const observer = new IntersectionObserver(
+            (entries) => {
+                isInView = entries[0]?.isIntersecting ?? false
+            },
+            { rootMargin: "300px 0px" }
+        )
+        observer.observe(node)
+        return () => observer.disconnect()
+    }
 
     $effect(() => {
         const wanted = src
@@ -138,9 +148,8 @@
 
 <button
     class={cn(className, "focus:outline-none cursor-grab")}
-    use:inview={{ rootMargin: "300px 0px" }}
+    {@attach observeInView}
     tabindex={-1}
-    oninview_change={(event) => (isInView = event.detail.inView)}
     onclick={(event) => {
         const rect = ref.getBoundingClientRect()
         progress = (event.clientX - rect.left) / rect.width
@@ -161,11 +170,11 @@
             <linearGradient id={key} x1="0" y1="0" x2="1" y2="0">
                 <stop
                     offset={`${progress * 100 || 0}%`}
-                    stop-color="hsl(var(--primary))"
+                    stop-color="var(--primary)"
                 />
                 <stop
                     offset={`${progress * 100 || 0}%`}
-                    stop-color="hsl(var(--muted-foreground))"
+                    stop-color="var(--muted-foreground)"
                 />
             </linearGradient>
         </defs>

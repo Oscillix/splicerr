@@ -5,6 +5,8 @@
     "windows": ["main"],
     "permissions": [
         "core:default",
+        "allow-splice-graphql",
+        "allow-mp3-to-wav",
         "opener:default",
         {
             "identifier": "http:default",

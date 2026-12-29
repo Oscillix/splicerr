@@ -1,8 +1,8 @@
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Button } from "$lib/components/ui/button/index.js"
-    import Compass from "lucide-svelte/icons/compass"
-    import LoaderCircle from "lucide-svelte/icons/loader-circle"
+    import Compass from "@lucide/svelte/icons/compass"
+    import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import { cn } from "$lib/utils"
     import { querySplice, PacksBrowse } from "$lib/splice/api"
     import type { PackAsset, PacksBrowseResponse } from "$lib/splice/types"

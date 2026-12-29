@@ -2,8 +2,8 @@
     import * as Command from "$lib/components/ui/command/index.js"
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Button } from "$lib/components/ui/button/index.js"
-    import Plus from "lucide-svelte/icons/plus"
-    import Check from "lucide-svelte/icons/check"
+    import Plus from "@lucide/svelte/icons/plus"
+    import Check from "@lucide/svelte/icons/check"
     import { cn } from "$lib/utils"
     import { querySplice, TagSuggestions } from "$lib/splice/api"
     import type {
@@ -69,15 +69,15 @@
             <Button
                 variant="outline"
                 size="icon"
-                class="shrink-0 h-6 px-5 text-muted-foreground"
+                class="shrink-0 h-6 px-3.5 text-muted-foreground hover:text-foreground"
                 title="Search tags"
                 {...props}
             >
-                <Plus size="18" />
+                <Plus size="16" />
             </Button>
         {/snippet}
     </Popover.Trigger>
-    <Popover.Content class="w-[240px] p-0" align="end">
+    <Popover.Content class="w-[240px] p-0 shadow-xl" align="end">
         <Command.Root shouldFilter={false}>
             <Command.Input
                 placeholder="Search tags..."
@@ -103,6 +103,7 @@
                             >
                                 <Check
                                     class={cn(
+                                        "size-3.5",
                                         !dataStore.tags.includes(tag.uuid) &&
                                             "text-transparent"
                                     )}
@@ -110,7 +111,7 @@
                                 <span class="flex-grow truncate"
                                     >{tag.label}</span
                                 >
-                                <span class="text-xs text-muted-foreground"
+                                <span class="text-xs text-muted-foreground tabular-nums"
                                     >{count.toLocaleString()}</span
                                 >
                             </Command.Item>

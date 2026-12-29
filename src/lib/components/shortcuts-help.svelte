@@ -1,7 +1,7 @@
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Button } from "$lib/components/ui/button/index.js"
-    import Keyboard from "lucide-svelte/icons/keyboard"
+    import Keyboard from "@lucide/svelte/icons/keyboard"
 
     const SHORTCUTS = [
         ["Space", "Play / pause"],
@@ -12,8 +12,9 @@
         ["S", "Find similar sounds"],
         ["D", "Save to the samples directory"],
         ["P", "Open the sample's pack"],
-        ["/ or Ctrl+F", "Focus the search"],
-        ["Esc", "Leave the search field / close the pack"],
+        ["/ or ⌘F", "Focus the search"],
+        ["⌘[ / ⌘]", "Back / forward in history"],
+        ["Esc", "Leave search / close pack"],
     ] as const
 </script>
 
@@ -24,21 +25,22 @@
                 variant="outline"
                 size="icon"
                 title="Keyboard shortcuts"
+                class="text-muted-foreground hover:text-foreground"
                 {...props}
             >
-                <Keyboard />
+                <Keyboard class="size-4" />
             </Button>
         {/snippet}
     </Popover.Trigger>
-    <Popover.Content class="w-[280px] p-3" align="end">
-        <p class="text-xs text-muted-foreground mb-2">Keyboard shortcuts</p>
+    <Popover.Content class="w-[290px] p-3 shadow-xl" align="end">
+        <p class="text-xs font-medium text-muted-foreground mb-2">Keyboard shortcuts</p>
         <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
             {#each SHORTCUTS as [keys, action]}
                 <kbd
                     class="justify-self-start rounded border bg-muted px-1.5 font-mono text-xs leading-5"
                     >{keys}</kbd
                 >
-                <span>{action}</span>
+                <span class="text-xs self-center">{action}</span>
             {/each}
         </div>
     </Popover.Content>

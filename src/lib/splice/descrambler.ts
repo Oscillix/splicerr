@@ -1,4 +1,5 @@
 export function descrambleSample(data: Uint8Array) {
+    if (data.length < 28) return data
     const dataSize = data
         .subarray(2, 10)
         .reduce(

@@ -2,7 +2,7 @@
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Button } from "$lib/components/ui/button/index.js"
     import { cn, formatKey } from "$lib/utils.js"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import type { ChordType, Key } from "$lib/splice/types"
 
     let {
@@ -61,25 +61,26 @@
             <Button
                 variant="outline"
                 class={cn(
-                    "w-[120px] justify-between hover:bg-transparent",
+                    "w-[116px] justify-between hover:bg-muted/50 transition-colors",
+                    key && "border-primary/60 text-foreground",
                     open && "border-ring"
                 )}
                 {...props}
                 aria-expanded={open}
             >
-                {key ? formatKey(key, chord_type) : "Any key"}
+                <span class="truncate">{key ? formatKey(key, chord_type) : "Any key"}</span>
                 <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
             </Button>
         {/snippet}
     </Popover.Trigger>
-    <Popover.Content class="w-[320px] p-3 flex flex-col gap-3">
+    <Popover.Content class="w-[320px] p-3 flex flex-col gap-3 shadow-xl">
         <div class="flex items-center justify-between">
-            <span class="text-xs text-muted-foreground">Key</span>
-            <div class="flex rounded-md border p-0.5 gap-0.5">
+            <span class="text-xs font-medium text-muted-foreground">Key</span>
+            <div class="flex rounded-md border bg-background/60 p-0.5 gap-0.5">
                 {#each modes as mode}
                     <button
                         class={cn(
-                            "px-2 h-6 rounded text-xs transition-colors",
+                            "px-2.5 h-6 rounded text-xs font-medium transition-colors",
                             chord_type === mode.value
                                 ? "bg-primary text-primary-foreground"
                                 : "text-muted-foreground hover:text-foreground"
@@ -92,14 +93,14 @@
             </div>
         </div>
 
-        <div class="relative h-28 select-none" role="group" aria-label="Key">
+        <div class="relative h-28 select-none rounded-b-md overflow-hidden" role="group" aria-label="Key">
             {#each whiteKeys as k}
                 <button
                     class={cn(
-                        "absolute inset-y-0 rounded-b-md border flex items-end justify-center pb-1.5 text-xs transition-colors",
+                        "absolute inset-y-0 rounded-b-md border border-border/80 flex items-end justify-center pb-2 text-xs font-medium transition-colors",
                         key === k
                             ? "bg-primary text-primary-foreground border-primary"
-                            : "bg-background text-muted-foreground hover:bg-muted"
+                            : "bg-muted/35 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                     )}
                     style:left={`${whiteKeys.indexOf(k) * WHITE_WIDTH}%`}
                     style:width={`${WHITE_WIDTH}%`}
@@ -112,10 +113,10 @@
             {#each blackKeys as { key: k, after }}
                 <button
                     class={cn(
-                        "absolute top-0 h-[62%] z-10 rounded-b-md flex items-end justify-center pb-1 text-[10px] transition-colors",
+                        "absolute top-0 h-[62%] z-10 rounded-b-md border border-border/70 flex items-end justify-center pb-1.5 text-[10px] font-medium transition-colors shadow-sm",
                         key === k
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-foreground text-background hover:bg-foreground/80"
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-background text-foreground/80 hover:bg-accent hover:text-foreground"
                     )}
                     style:left={`${(after + 1) * WHITE_WIDTH - BLACK_WIDTH / 2}%`}
                     style:width={`${BLACK_WIDTH}%`}
@@ -130,11 +131,11 @@
         <Button
             variant="ghost"
             size="sm"
-            class="h-7 text-xs text-muted-foreground"
+            class="h-7 text-xs text-muted-foreground hover:text-foreground"
             disabled={key === null && chord_type === null}
             onclick={clear}
         >
-            Any key
+            Clear key
         </Button>
     </Popover.Content>
 </Popover.Root>

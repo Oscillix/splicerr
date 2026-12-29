@@ -4,12 +4,7 @@ import { exists, create, mkdir } from "@tauri-apps/plugin-fs"
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http"
 import { fetchAllPackSamples, fetchDescrambledSample } from "./store.svelte"
 import { config, isSamplesDirValid } from "$lib/shared/config.svelte"
-import { encode } from "node-wav"
-import { Buffer } from "buffer"
-
-globalThis.Buffer = Buffer // node-wav needs Buffer which is not defined when using Vite
-
-let audioContext: AudioContext | undefined
+import { invoke } from "@tauri-apps/api/core"
 
 const sanitizePath = (path: string) => path.replace(/[^a-zA-Z0-9#_\-\.\/]/g, "_")
 
@@ -51,6 +46,25 @@ export async function absoluteSamplePath(sampleAsset: SampleAsset) {
     return await join(config.samples_dir, sampleAssetPath(sampleAsset))
 }
 
+export const savedSamples = $state<Record<string, string>>({})
+
+export const getSavedSamplePath = (uuid: string) => savedSamples[uuid] ?? null
+export const isSampleSaved = (uuid: string) => uuid in savedSamples
+
+export async function checkSampleSaved(sampleAsset: SampleAsset) {
+    if (isSampleSaved(sampleAsset.uuid)) return savedSamples[sampleAsset.uuid]
+    try {
+        const path = await absoluteSamplePath(sampleAsset)
+        if (await exists(path)) {
+            savedSamples[sampleAsset.uuid] = path
+            return path
+        }
+    } catch {
+        // Directory not set or invalid yet
+    }
+    return null
+}
+
 export async function saveSample(sampleAsset: SampleAsset) {
     const absolutePath = await absoluteSamplePath(sampleAsset)
 
@@ -60,42 +74,17 @@ export async function saveSample(sampleAsset: SampleAsset) {
 
     if (await exists(absolutePath)) {
         console.log("🗃️ Sample already exists at", absolutePath)
+        savedSamples[sampleAsset.uuid] = absolutePath
         return absolutePath
     }
 
     const data = await fetchDescrambledSample(sampleAsset)
-    const buffer = data.buffer.slice(
-        data.byteOffset,
-        data.byteOffset + data.byteLength
-    ) as ArrayBuffer
-
-    // One decoding context for every save, browsers cap how many can exist at once
-    audioContext ??= new AudioContext()
-    const samples = await audioContext.decodeAudioData(buffer)
-    const channels: Float32Array[] = []
-
-    for (let i = 0; i < samples.numberOfChannels; i++) {
-        const channel = samples.getChannelData(i)
-        
-        // Calculate 12ms in samples based on the actual sample rate
-        const trimSamples = config.cut_mp3_delay ? Math.floor(samples.sampleRate * 0.012) : 0
-        
-        const start = trimSamples
-        // Demos of MIDI and presets have no duration, keep all of them
-        const end = sampleAsset.duration
-            ? (sampleAsset.duration / 1000) * samples.sampleRate + start
-            : channel.length
-        
-        // Make sure we don't try to slice beyond the available data
-        const safeEnd = Math.min(end, channel.length)
-        
-        channels.push(channel.subarray(start, safeEnd))
+    const headers: Record<string, string> = {
+        "duration-ms": String(sampleAsset.duration ?? 0),
+        "cut-delay": config.cut_mp3_delay ? "1" : "0",
     }
-
-    const wavData = encode(channels as any, {
-        bitDepth: 16,
-        sampleRate: samples.sampleRate,
-    })
+    if (sampleAsset.bpm) headers.bpm = String(sampleAsset.bpm)
+    const wavData = await invoke<ArrayBuffer>("mp3_to_wav", data, { headers })
 
     console.log("🏆 Sample converted! Saving at", absolutePath)
 
@@ -105,6 +94,7 @@ export async function saveSample(sampleAsset: SampleAsset) {
     await file.write(new Uint8Array(wavData))
     await file.close()
 
+    savedSamples[sampleAsset.uuid] = absolutePath
     console.log("🎉 Success!")
 
     return absolutePath
@@ -240,7 +230,7 @@ export async function savePackImage(sampleAsset: SampleAsset) {
     if (!packImageUrl) return null
 
     try {
-        const response = await fetch(packImageUrl)
+        const response = await tauriFetch(packImageUrl)
         if (!response.ok) throw new Error("Failed to fetch image")
         const buffer = await response.arrayBuffer()
 

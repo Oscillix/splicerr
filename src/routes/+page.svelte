@@ -4,18 +4,20 @@
     import { ScrollArea } from "$lib/components/ui/scroll-area"
     import { onMount, tick } from "svelte"
     import SortSelect from "$lib/components/sort-select.svelte"
-    import Search from "lucide-svelte/icons/search"
-    import Smile from "lucide-svelte/icons/smile"
-    import Ghost from "lucide-svelte/icons/ghost"
-    import Shuffle from "lucide-svelte/icons/shuffle"
-    import Heart from "lucide-svelte/icons/heart"
-    import History from "lucide-svelte/icons/history"
-    import FolderHeart from "lucide-svelte/icons/folder-heart"
+    import Search from "@lucide/svelte/icons/search"
+    import Smile from "@lucide/svelte/icons/smile"
+    import Ghost from "@lucide/svelte/icons/ghost"
+    import Shuffle from "@lucide/svelte/icons/shuffle"
+    import Heart from "@lucide/svelte/icons/heart"
+    import History from "@lucide/svelte/icons/history"
+    import FolderHeart from "@lucide/svelte/icons/folder-heart"
+    import ArrowLeft from "@lucide/svelte/icons/arrow-left"
+    import ArrowRight from "@lucide/svelte/icons/arrow-right"
     import Button from "$lib/components/ui/button/button.svelte"
     import ProgressLoading from "$lib/components/progress-loading.svelte"
     import Separator from "$lib/components/ui/separator/separator.svelte"
     import SortHeader from "$lib/components/sort-header.svelte"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import { cn } from "$lib/utils"
     import AssetCategorySelect from "$lib/components/asset-category-select.svelte"
     import BpmSelect from "$lib/components/bpm-select.svelte"
@@ -34,6 +36,9 @@
         searchInPack,
         prefetchSample,
         findSimilar,
+        navHistory,
+        goHistoryBack,
+        goHistoryForward,
     } from "$lib/shared/store.svelte"
     import ContentTypeSwitch from "$lib/components/content-type-switch.svelte"
     import SettingsDialog from "$lib/components/settings-dialog.svelte"
@@ -55,6 +60,11 @@
     } from "$lib/shared/library.svelte"
     import { saveSample } from "$lib/shared/files.svelte"
     import { settingsDialog } from "$lib/shared/config.svelte"
+    import { showToast } from "$lib/shared/toasts.svelte"
+
+    // Fixed row height for lightweight virtualization (56px row + 1px divider + 4px gap)
+    const ROW_STRIDE = 57
+    const OVERSCAN = 8
 
     $effect(() => {
         if (
@@ -67,29 +77,78 @@
     })
 
     storeCallbacks.onbeforedataupdate = () => {
-        viewportRef.scrollTo({ top: 0, behavior: "smooth" })
+        viewportRef?.scrollTo({ top: 0, behavior: "smooth" })
+        scrollTop = 0
     }
 
     storeCallbacks.onbeforetagsupdate = () => {
-        tagsDrawerRef.style.height = `${tagsContainerRef.offsetHeight}px`
+        if (tagsDrawerRef && tagsContainerRef) {
+            tagsDrawerRef.style.height = `${tagsContainerRef.offsetHeight}px`
+        }
     }
 
     let expandTags = $state(false)
-
     let viewportRef = $state<HTMLElement>(null!)
     let tagsContainerRef = $state<HTMLElement>(null!)
     let tagsDrawerRef = $state<HTMLElement>(null!)
     let searchInputRef = $state<HTMLInputElement>(null!)
 
-    const inSearch = $derived(viewStore.view == "search")
+    // Virtual scroll state
+    let scrollTop = $state(0)
+    let viewportHeight = $state(600)
 
-    // Search results, or the likes / history / collection being looked at
+    const sortedTagSummary = $derived(
+        [...dataStore.tag_summary].sort(
+            (a, b) =>
+                Number(dataStore.tags.includes(b.tag.uuid)) -
+                Number(dataStore.tags.includes(a.tag.uuid))
+        )
+    )
+
+    const hasActiveFilters = $derived(
+        Boolean(
+            queryStore.query.trim() ||
+                queryStore.key ||
+                queryStore.chord_type ||
+                queryStore.bpm ||
+                queryStore.min_bpm != null ||
+                queryStore.max_bpm != null ||
+                queryStore.asset_category_slug ||
+                dataStore.tags.length > 0
+        )
+    )
+
+    const clearAllFilters = () => {
+        queryStore.query = ""
+        queryStore.key = null
+        queryStore.chord_type = null
+        queryStore.bpm = null
+        queryStore.min_bpm = null
+        queryStore.max_bpm = null
+        queryStore.asset_category_slug = null
+        dataStore.tags = []
+        fetchAssets()
+    }
+
+    const inSearch = $derived(viewStore.view == "search")
     const assets = $derived(viewAssets(viewStore.view) ?? dataStore.sampleAssets)
 
+    const totalHeight = $derived(assets.length * ROW_STRIDE)
+    const startIndex = $derived(
+        Math.max(0, Math.floor(scrollTop / ROW_STRIDE) - OVERSCAN)
+    )
+    const endIndex = $derived(
+        Math.min(
+            assets.length,
+            Math.ceil((scrollTop + viewportHeight) / ROW_STRIDE) + OVERSCAN
+        )
+    )
+    const visibleAssets = $derived(assets.slice(startIndex, endIndex))
+
     $effect(() => {
-        // Back to the top when switching views
         viewStore.view
         viewportRef?.scrollTo({ top: 0 })
+        scrollTop = 0
     })
 
     const selectedSampleIndex = $derived(
@@ -98,7 +157,6 @@
         )
     )
 
-    // Arrow-key browsing: have the next samples ready before they're asked for
     $effect(() => {
         const index = selectedSampleIndex
         if (index < 0) return
@@ -107,7 +165,6 @@
         prefetchSample(assets[index - 1])
     })
 
-    // The first rows of a new result list are the likeliest to be played
     $effect(() => {
         if (selectedSampleIndex >= 0) return
         prefetchSample(assets[0])
@@ -127,45 +184,60 @@
         fetchAssets()
     }
 
+    const scrollToIndex = (index: number) => {
+        if (!viewportRef || index < 0) return
+        const rowTop = index * ROW_STRIDE
+        const rowBottom = rowTop + ROW_STRIDE
+        if (rowTop < viewportRef.scrollTop) {
+            viewportRef.scrollTo({ top: rowTop, behavior: "smooth" })
+        } else if (rowBottom > viewportRef.scrollTop + viewportRef.clientHeight) {
+            viewportRef.scrollTo({
+                top: rowBottom - viewportRef.clientHeight,
+                behavior: "smooth",
+            })
+        }
+    }
+
+    const locateCurrent = () => {
+        const index = selectedSampleIndex
+        if (index >= 0) {
+            scrollToIndex(index)
+        } else if (globalAudio.currentAsset) {
+            const pack = globalAudio.currentAsset.parents.items[0]
+            if (pack) searchInPack(pack)
+        }
+    }
+
     const playAt = (index: number) => {
         const sampleAsset = assets[index]
         if (!sampleAsset) return
         globalAudio.playSampleAsset(sampleAsset)
-        document
-            .getElementById(`sample-list-entry-${sampleAsset.uuid}`)
-            ?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+        scrollToIndex(index)
     }
 
     const gotoPrev = () => {
         if (selectedSampleIndex > 0) playAt(selectedSampleIndex - 1)
     }
 
-    // Starts at the top when nothing from this list is selected
     const gotoNext = () => playAt(selectedSampleIndex + 1)
-
-    // A short status line for keyboard actions without a visible button
-    let flash = $state<string | null>(null)
-    let flashTimer: ReturnType<typeof setTimeout>
-    const showFlash = (message: string) => {
-        flash = message
-        clearTimeout(flashTimer)
-        flashTimer = setTimeout(() => (flash = null), 2500)
-    }
 
     const sampleName = (sampleAsset: SampleAsset) =>
         sampleAsset.name.split("/").slice(-1)[0]
 
     async function saveCurrent(sampleAsset: SampleAsset) {
-        showFlash(`Saving ${sampleName(sampleAsset)}...`)
+        showToast(`Saving ${sampleName(sampleAsset)}...`, { duration: 1500 })
         loading.setCursor(true)
         try {
             await saveSample(sampleAsset)
-            showFlash(`Saved ${sampleName(sampleAsset)}`)
+            showToast(`Saved ${sampleName(sampleAsset)}`)
         } catch (error: any) {
             if (String(error?.message).includes("Samples Directory")) {
                 settingsDialog.open = true
             }
-            showFlash(`Couldn't save: ${error?.message ?? error}`)
+            showToast(`Couldn't save: ${error?.message ?? error}`, {
+                variant: "error",
+                duration: 4000,
+            })
         } finally {
             loading.setCursor(false)
         }
@@ -192,9 +264,18 @@
             searchInputRef.select()
             return
         }
+        if ((event.ctrlKey || event.metaKey) && event.key == "[") {
+            event.preventDefault()
+            goHistoryBack()
+            return
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key == "]") {
+            event.preventDefault()
+            goHistoryForward()
+            return
+        }
         if (event.ctrlKey || event.metaKey || event.altKey) return
 
-        // Leave keys alone while a popover / dialog has focus
         if (
             event.target instanceof HTMLElement &&
             event.target.closest("[role=dialog], [data-popover-content]")
@@ -282,8 +363,22 @@
         history: ["Nothing played yet", "Samples you play show up here"],
     }
 
+    const emptyLibrary = $derived(
+        emptyLibraryText[viewStore.view] ?? [
+            "This collection is empty",
+            "Add samples with the folder button on each row",
+        ]
+    )
+
     onMount(() => {
-        viewportRef.addEventListener("scroll", () => {
+        viewportHeight = viewportRef.clientHeight || 600
+        const resizeObserver = new ResizeObserver(() => {
+            viewportHeight = viewportRef.clientHeight || 600
+        })
+        resizeObserver.observe(viewportRef)
+
+        const onScroll = () => {
+            scrollTop = viewportRef.scrollTop
             if (
                 viewStore.view == "search" &&
                 !loading.assets &&
@@ -292,22 +387,49 @@
             ) {
                 queryStore.page += 1
                 console.log("📃 End of list reached, loading more assets")
-                fetchAssets()
+                fetchAssets({ record: false })
             }
-        })
+        }
+        viewportRef.addEventListener("scroll", onScroll, { passive: true })
 
         searchInputRef.focus()
-
         fetchAssets()
+
+        return () => {
+            resizeObserver.disconnect()
+            viewportRef.removeEventListener("scroll", onScroll)
+        }
     })
 </script>
 
 <svelte:window {onkeydown} />
 
 <main class="flex flex-col size-full">
-    <div class="flex flex-col p-4 gap-4">
-        <div class="flex gap-4 justify-between items-center">
+    <div class="flex flex-col px-4 pt-3.5 pb-2 gap-3">
+        <div class="flex gap-2 justify-between items-center">
             <SettingsDialog />
+            <div class="flex items-center gap-0.5 shrink-0">
+                <Button
+                    variant="outline"
+                    size="icon"
+                    class="size-9 text-muted-foreground hover:text-foreground"
+                    title="Back (⌘[)"
+                    disabled={!navHistory.canBack}
+                    onclick={goHistoryBack}
+                >
+                    <ArrowLeft class="size-4" />
+                </Button>
+                <Button
+                    variant="outline"
+                    size="icon"
+                    class="size-9 text-muted-foreground hover:text-foreground"
+                    title="Forward (⌘])"
+                    disabled={!navHistory.canForward}
+                    onclick={goHistoryForward}
+                >
+                    <ArrowRight class="size-4" />
+                </Button>
+            </div>
             <ContentTypeSwitch />
             <SearchInput
                 bind:value={queryStore.query}
@@ -340,7 +462,7 @@
             bind:this={tagsDrawerRef}
         >
             <div
-                class="flex justify-between gap-2"
+                class="flex justify-between gap-2 items-start"
                 bind:this={tagsContainerRef}
             >
                 <div class="flex gap-1 shrink-0 self-start">
@@ -350,31 +472,26 @@
                     class={cn(
                         "min-w-0 relative flex-grow",
                         !expandTags &&
-                            "pr-4 after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-gradient-to-r after:from-transparent after:to-background after:pointer-events-none"
+                            "pr-6 after:content-[''] after:absolute after:inset-y-0 after:right-0 after:w-6 after:bg-gradient-to-r after:from-transparent after:to-background after:pointer-events-none"
                     )}
                 >
                     <div
                         class={cn(
                             "flex text-nowrap gap-1 overflow-clip flex-shrink",
-                            expandTags && "flex-wrap"
+                            expandTags && "flex-wrap max-h-36 overflow-y-auto pr-1"
                         )}
                     >
-                        {#each dataStore.tag_summary as tag}
-                            {@const active = dataStore.tags.includes(
-                                tag.tag.uuid
-                            )}
+                        {#each sortedTagSummary as tag (tag.tag.uuid)}
                             <TagBadge
                                 label={tag.tag.label}
                                 count={tag.count}
-                                {active}
+                                active={dataStore.tags.includes(tag.tag.uuid)}
                                 onclick={() => {
-                                    if (active) {
-                                        dataStore.tags.splice(
-                                            dataStore.tags.indexOf(
-                                                tag.tag.uuid
-                                            ),
-                                            1
-                                        )
+                                    const index = dataStore.tags.indexOf(
+                                        tag.tag.uuid
+                                    )
+                                    if (index > -1) {
+                                        dataStore.tags.splice(index, 1)
                                     } else {
                                         dataStore.tags.push(tag.tag.uuid)
                                     }
@@ -388,6 +505,7 @@
                 <Button
                     variant="outline"
                     size="icon"
+                    title={expandTags ? "Collapse tags" : "Expand tags"}
                     onclick={() => {
                         expandTags = !expandTags
                         tick().then(() => {
@@ -395,12 +513,12 @@
                                 tagsContainerRef.offsetHeight + "px"
                         })
                     }}
-                    class="shrink-0 h-6 px-5 text-muted-foreground"
+                    class="shrink-0 h-6 px-3.5 text-muted-foreground hover:text-foreground"
                 >
                     <ChevronDown
-                        size="18"
+                        size="16"
                         class={cn(
-                            "transition-transform ease-in-out",
+                            "transition-transform duration-150 ease-in-out",
                             expandTags ? "rotate-[-180deg]" : ""
                         )}
                     /></Button
@@ -414,16 +532,22 @@
             <LabelHeader provider={queryStore.provider} />
         {/if}
 
-        <div class="flex justify-between items-end gap-2">
+        <div class="flex justify-between items-center gap-2">
             <div class="flex flex-wrap items-center gap-2 flex-grow min-w-0">
                 <LibraryNav />
                 {#if inSearch}
                     <SearchScope />
-                    <div class="text-muted-foreground text-xs">
+                    <div class="text-muted-foreground text-xs tabular-nums">
                         {dataStore.total_records.toLocaleString()} results
                     </div>
+                    {#if hasActiveFilters}
+                        <button
+                            class="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors"
+                            onclick={clearAllFilters}>Clear filters</button
+                        >
+                    {/if}
                 {:else}
-                    <div class="text-muted-foreground text-xs">
+                    <div class="text-muted-foreground text-xs tabular-nums">
                         {assets.length.toLocaleString()}
                         {assets.length == 1 ? "sample" : "samples"} in {viewLabel(
                             viewStore.view
@@ -436,16 +560,12 @@
                         >
                     {/if}
                 {/if}
-                {#if flash}
-                    <div class="text-xs text-muted-foreground truncate">
-                        · {flash}
-                    </div>
-                {/if}
             </div>
             <DiscoverPacks />
             <Button
                 variant="outline"
                 size="icon"
+                class="text-muted-foreground hover:text-foreground"
                 title="Shuffle"
                 onclick={() => {
                     queryStore.random_seed = randomSeed()
@@ -453,7 +573,7 @@
                     fetchAssets()
                 }}
             >
-                <Shuffle />
+                <Shuffle class="size-4" />
             </Button>
             <SortSelect
                 bind:sort={queryStore.sort}
@@ -518,71 +638,79 @@
         class="px-4 flex-grow before:content-[''] before:absolute before:inset-x-0 before:top-0 before:h-4 before:bg-gradient-to-t before:from-transparent before:to-background before:pointer-events-none after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:h-4 after:bg-gradient-to-b after:from-transparent after:to-background after:pointer-events-none"
         bind:viewportRef
     >
-        <div class="flex flex-col py-2 size-full">
-            {#each assets as sampleAsset, index (sampleAsset.uuid)}
-                {@const selected =
-                    globalAudio.currentAsset?.uuid == sampleAsset.uuid}
-                <SampleListEntry
-                    {sampleAsset}
-                    {selected}
-                    playing={selected && !globalAudio.paused}
-                />
-                {#if index < assets.length - 1}
-                    <div
-                        class={selected || index + 1 == selectedSampleIndex
-                            ? "px-2"
-                            : ""}
-                    >
-                        <Separator />
-                    </div>
-                {/if}
-            {:else}
+        {#if assets.length > 0}
+            <div
+                class="relative w-full py-1"
+                style="height: {totalHeight + 8}px"
+            >
                 <div
-                    class="flex flex-col gap-2 justify-center items-center size-full text-muted-foreground"
+                    class="absolute inset-x-0 flex flex-col"
+                    style="transform: translateY({startIndex * ROW_STRIDE}px)"
                 >
-                    {#if !inSearch}
-                        {@const [title, hint] = emptyLibraryText[
-                            viewStore.view
-                        ] ?? [
-                            "This collection is empty",
-                            "Add samples with the folder button on each row",
-                        ]}
-                        {#if viewStore.view == "likes"}
-                            <Heart size="48" />
-                        {:else if viewStore.view == "history"}
-                            <History size="48" />
-                        {:else}
-                            <FolderHeart size="48" />
+                    {#each visibleAssets as sampleAsset, offset (sampleAsset.uuid)}
+                        <SampleListEntry
+                            {sampleAsset}
+                            selected={globalAudio.currentAsset?.uuid ==
+                                sampleAsset.uuid}
+                            playing={globalAudio.currentAsset?.uuid ==
+                                sampleAsset.uuid && !globalAudio.paused}
+                        />
+                        {#if startIndex + offset < assets.length - 1}
+                            <div
+                                class={globalAudio.currentAsset?.uuid ==
+                                    sampleAsset.uuid ||
+                                startIndex + offset + 1 == selectedSampleIndex
+                                    ? "px-2"
+                                    : ""}
+                            >
+                                <Separator />
+                            </div>
                         {/if}
-                        <p class="font-bold text-xl">{title}</p>
-                        <p class="text-sm">{hint}</p>
-                    {:else if loading.fetchError}
-                        <Ghost size="48" />
-                        <p class="font-bold text-xl">Something went wrong :/</p>
-                        <p class="text-sm">Couldn't load any samples</p>
-                        <Button onclick={fetchAssets}>Retry</Button>
-                    {:else if loading.beforeFirstLoad}
-                        <Smile size="48" />
-                        <p class="font-bold text-xl">Hey there!</p>
-                        <p class="text-sm">Make some cool music, will ya?</p>
-                    {:else}
-                        <Search size="48" />
-                        <p class="font-bold text-xl">No results</p>
-                        <p class="text-sm">Try different keywords</p>
-                    {/if}
+                    {/each}
                 </div>
-            {/each}
-            {#if inSearch && loading.fetchError && dataStore.sampleAssets.length > 0}
+            </div>
+            {#if inSearch && loading.fetchError}
                 <div
                     class="flex flex-col py-8 gap-2 justify-center items-center text-muted-foreground"
                 >
-                    <Ghost size="48" />
-                    <p class="font-bold text-xl">Something went wrong :/</p>
-                    <p class="text-sm">Couldn't load any more samples</p>
-                    <Button onclick={fetchAssets}>Retry</Button>
+                    <Ghost size="40" />
+                    <p class="font-semibold text-base">Couldn't load more samples</p>
+                    <p class="text-xs max-w-md text-center">{loading.fetchError.message}</p>
+                    <Button size="sm" onclick={() => fetchAssets({ record: false })}>Retry</Button>
                 </div>
             {/if}
-        </div>
+        {:else}
+            <div
+                class="flex flex-col gap-2 justify-center items-center size-full text-muted-foreground py-16"
+            >
+                {#if !inSearch}
+                    {#if viewStore.view == "likes"}
+                        <Heart size="48" />
+                    {:else if viewStore.view == "history"}
+                        <History size="48" />
+                    {:else}
+                        <FolderHeart size="48" />
+                    {/if}
+                    <p class="font-bold text-xl">{emptyLibrary[0]}</p>
+                    <p class="text-sm">{emptyLibrary[1]}</p>
+                {:else if loading.fetchError}
+                    <Ghost size="48" />
+                    <p class="font-bold text-xl">Something went wrong :/</p>
+                    <p class="text-sm max-w-md text-center">
+                        {loading.fetchError.message || "Couldn't load any samples"}
+                    </p>
+                    <Button onclick={fetchAssets}>Retry</Button>
+                {:else if loading.beforeFirstLoad}
+                    <Smile size="48" />
+                    <p class="font-bold text-xl">Hey there!</p>
+                    <p class="text-sm">Make some cool music, will ya?</p>
+                {:else}
+                    <Search size="48" />
+                    <p class="font-bold text-xl">No results</p>
+                    <p class="text-sm">Try different keywords</p>
+                {/if}
+            </div>
+        {/if}
     </ScrollArea>
-    <AudioPlayer onprev={gotoPrev} onnext={gotoNext} />
+    <AudioPlayer onprev={gotoPrev} onnext={gotoNext} onlocate={locateCurrent} />
 </main>

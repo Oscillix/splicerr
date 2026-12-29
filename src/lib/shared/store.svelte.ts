@@ -1,4 +1,4 @@
-import { querySplice, SamplesSearch } from "$lib/splice/api"
+import { lastQueryError, querySplice, SamplesSearch } from "$lib/splice/api"
 import { descrambleSample } from "$lib/splice/descrambler"
 import type {
     AssetCategorySlug,
@@ -185,12 +185,109 @@ let currentQueryIdentity: string = ""
 // Only the newest request may update the list, older ones finishing late are dropped
 let latestRequest = 0
 
-export const fetchAssets = () => {
+type HistorySnapshot = {
+    query: string
+    tags: string[]
+    content_type: ContentType
+    asset_category_slug: AssetCategorySlug | null
+    bpm: string | null
+    min_bpm: number | null
+    max_bpm: number | null
+    key: Key | null
+    chord_type: ChordType | null
+    sort: AssetSortType
+    order: SortOrder
+    random_seed: string
+    pack: PackAsset | null
+    provider: Provider | null
+}
+
+const MAX_HISTORY = 25
+export const navHistory = $state({
+    entries: [] as HistorySnapshot[],
+    index: -1,
+    get canBack() {
+        return this.index > 0
+    },
+    get canForward() {
+        return this.index < this.entries.length - 1
+    },
+})
+
+const snapshotQuery = (): HistorySnapshot => ({
+    query: queryStore.query,
+    tags: [...dataStore.tags],
+    content_type: queryStore.content_type,
+    asset_category_slug: queryStore.asset_category_slug,
+    bpm: queryStore.bpm,
+    min_bpm: queryStore.min_bpm,
+    max_bpm: queryStore.max_bpm,
+    key: queryStore.key,
+    chord_type: queryStore.chord_type,
+    sort: queryStore.sort,
+    order: queryStore.order,
+    random_seed: queryStore.random_seed,
+    pack: queryStore.pack,
+    provider: queryStore.provider,
+})
+
+const snapshotKey = (s: HistorySnapshot) =>
+    JSON.stringify({
+        ...s,
+        pack: s.pack?.uuid ?? null,
+        provider: s.provider?.uuid ?? null,
+    })
+
+function recordHistory() {
+    const snap = snapshotQuery()
+    const current = navHistory.entries[navHistory.index]
+    if (current && snapshotKey(current) === snapshotKey(snap)) return
+    navHistory.entries = navHistory.entries.slice(0, navHistory.index + 1)
+    navHistory.entries.push(snap)
+    if (navHistory.entries.length > MAX_HISTORY) {
+        navHistory.entries.shift()
+    }
+    navHistory.index = navHistory.entries.length - 1
+}
+
+function applySnapshot(snap: HistorySnapshot) {
+    queryStore.query = snap.query
+    dataStore.tags = [...snap.tags]
+    queryStore.content_type = snap.content_type
+    queryStore.asset_category_slug = snap.asset_category_slug
+    queryStore.bpm = snap.bpm
+    queryStore.min_bpm = snap.min_bpm
+    queryStore.max_bpm = snap.max_bpm
+    queryStore.key = snap.key
+    queryStore.chord_type = snap.chord_type
+    queryStore.sort = snap.sort
+    queryStore.order = snap.order
+    queryStore.random_seed = snap.random_seed
+    queryStore.pack = snap.pack
+    queryStore.provider = snap.provider
+    fetchAssets({ record: false })
+}
+
+export const goHistoryBack = () => {
+    if (!navHistory.canBack) return
+    navHistory.index -= 1
+    applySnapshot(navHistory.entries[navHistory.index])
+}
+
+export const goHistoryForward = () => {
+    if (!navHistory.canForward) return
+    navHistory.index += 1
+    applySnapshot(navHistory.entries[navHistory.index])
+}
+
+export const fetchAssets = (options?: { record?: boolean } | Event) => {
+    const record = options && "record" in options ? options.record !== false : true
     // Any search change leaves the likes / history / collection views
     viewStore.view = "search"
     const identityBeforeFetch = JSON.stringify(queryIdentity)
     const isNewQuery = identityBeforeFetch != currentQueryIdentity
     if (isNewQuery) {
+        if (record) recordHistory()
         storeCallbacks.onbeforedataupdate?.()
         // A new search starts at its first page. Carrying over the page of the
         // previous search (a pack scrolled to page 6) returned an empty or wrong list.
@@ -209,8 +306,13 @@ export const fetchAssets = () => {
         limit: PER_PAGE,
     })
         .then((response) => {
-            const searchResult = (response as SamplesSearchResponse).data
-                .assetsSearch
+            const searchResult = (response as SamplesSearchResponse | null)
+                ?.data?.assetsSearch
+            if (!searchResult) {
+                throw new Error(
+                    lastQueryError ?? "Empty response from Splice"
+                )
+            }
             const identityAfterFetch = JSON.stringify(queryIdentity)
             if (
                 request == latestRequest &&
@@ -309,6 +411,30 @@ export async function fetchAllPackSamples(
             break
     }
     return dedupeByUuid(samples)
+}
+
+// Refreshes expired signed CDN URLs for a saved sample (Likes/History/Collections) via its parent pack
+export async function refreshSampleURLs(sampleAsset: SampleAsset): Promise<boolean> {
+    const pack = sampleAsset.parents?.items?.[0]
+    if (!pack?.uuid) return false
+    const response = (await querySplice(SamplesSearch, {
+        query: null,
+        tags: [],
+        sort: "name",
+        order: "ASC",
+        random_seed: null,
+        page: 1,
+        limit: 100,
+        parent_asset_uuid: pack.uuid,
+        parent_asset_type: "pack",
+        asset_type_slug: sampleAsset.asset_type_slug ?? "sample",
+    })) as SamplesSearchResponse | null
+    const fresh = response?.data?.assetsSearch?.items?.find(
+        (item) => item.uuid === sampleAsset.uuid
+    )
+    if (!fresh?.files?.length) return false
+    sampleAsset.files = fresh.files
+    return true
 }
 
 // Descrambled preview bytes, without keeping a blob around

@@ -1,14 +1,14 @@
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js"
     import { Input } from "$lib/components/ui/input/index.js"
-    import Search from "lucide-svelte/icons/search"
-    import Heart from "lucide-svelte/icons/heart"
-    import History from "lucide-svelte/icons/history"
-    import FolderHeart from "lucide-svelte/icons/folder-heart"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
-    import Pencil from "lucide-svelte/icons/pencil"
-    import Trash from "lucide-svelte/icons/trash-2"
-    import Plus from "lucide-svelte/icons/plus"
+    import Search from "@lucide/svelte/icons/search"
+    import Heart from "@lucide/svelte/icons/heart"
+    import History from "@lucide/svelte/icons/history"
+    import FolderHeart from "@lucide/svelte/icons/folder-heart"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
+    import Pencil from "@lucide/svelte/icons/pencil"
+    import Trash from "@lucide/svelte/icons/trash-2"
+    import Plus from "@lucide/svelte/icons/plus"
     import { cn } from "$lib/utils"
     import {
         createCollection,
@@ -78,7 +78,6 @@
         </Popover.Trigger>
         <Popover.Content class="w-[260px] p-2 flex flex-col gap-1" align="start">
             {#each library.collections as collection (collection.id)}
-                {@const view = `collection:${collection.id}` as View}
                 {#if renaming == collection.id}
                     <form
                         class="flex gap-1"
@@ -120,12 +119,12 @@
                     <div
                         class={cn(
                             "group flex items-center gap-1 rounded px-1 h-7 text-sm hover:bg-muted",
-                            viewStore.view == view && "bg-muted"
+                            viewStore.view == (`collection:${collection.id}` as View) && "bg-muted"
                         )}
                     >
                         <button
                             class="flex-grow flex items-center gap-2 min-w-0 text-left"
-                            onclick={() => open(view)}
+                            onclick={() => open(`collection:${collection.id}` as View)}
                         >
                             <span class="truncate">{collection.name}</span>
                             <span class="text-xs text-muted-foreground"

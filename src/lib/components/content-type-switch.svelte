@@ -1,7 +1,7 @@
 <script lang="ts">
-    import AudioLines from "lucide-svelte/icons/audio-lines"
-    import Piano from "lucide-svelte/icons/piano"
-    import Settings2 from "lucide-svelte/icons/settings-2"
+    import AudioLines from "@lucide/svelte/icons/audio-lines"
+    import Piano from "@lucide/svelte/icons/piano"
+    import Settings2 from "@lucide/svelte/icons/settings-2"
     import { cn } from "$lib/utils"
     import { queryStore, setContentType } from "$lib/shared/store.svelte"
     import { viewStore } from "$lib/shared/library.svelte"
@@ -26,11 +26,10 @@
 
 <div class="flex rounded-md border p-0.5 gap-0.5 shrink-0">
     {#each types as { type, label, title, icon: Icon }}
-        {@const active = queryStore.content_type == type}
         <button
             class={cn(
                 "flex items-center gap-1.5 px-2 h-7 rounded text-xs transition-colors",
-                active
+                queryStore.content_type == type
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground"
             )}

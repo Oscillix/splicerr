@@ -1,7 +1,7 @@
 <script lang="ts">
     import { cn } from "$lib/utils.js"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
-    import ChevronsUpDown from "lucide-svelte/icons/chevrons-up-down"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
+    import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down"
     import Button, {
         type ButtonProps,
     } from "$lib/components/ui/button/button.svelte"

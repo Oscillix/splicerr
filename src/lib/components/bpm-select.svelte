@@ -1,9 +1,10 @@
 <script lang="ts">
-    import { Card } from "$lib/components/ui/card"
-    import { cn } from "$lib/utils"
-    import ChevronDown from "lucide-svelte/icons/chevron-down"
+    import * as Popover from "$lib/components/ui/popover/index.js"
+    import { Button } from "$lib/components/ui/button/index.js"
+    import { Input } from "$lib/components/ui/input/index.js"
     import { Slider } from "$lib/components/ui/slider/index.js"
-    import { tick } from "svelte"
+    import ChevronDown from "@lucide/svelte/icons/chevron-down"
+    import { cn } from "$lib/utils"
 
     const MIN_BPM = 40
     const MAX_BPM = 200
@@ -22,162 +23,158 @@
         onsubmit: () => void
     } = $props()
 
-    let inputRef = $state<HTMLInputElement>(null!)
-    let cardRef = $state<HTMLElement>(null!)
-
-    let inputText = $state("")
-    let inputRange = $state([100, 120])
-    let isKeyboardInput = false
-
     let open = $state(false)
+    let inputText = $state("")
+    let inputRange = $state<number[]>([100, 120])
 
-    let timer: NodeJS.Timeout
-    const debounce = (action: () => void, time: number = 200) => {
+    let timer: ReturnType<typeof setTimeout>
+    const debounce = (action: () => void, time: number = 220) => {
         clearTimeout(timer)
-        timer = setTimeout(() => {
-            action()
-        }, time)
+        timer = setTimeout(action, time)
     }
 
-    const handleBlur = (event: FocusEvent) => {
-        // TODO: Make slider unfocusable, otherwise we get stuck in the bpm-select
-        if (
-            event.relatedTarget == cardRef ||
-            cardRef.contains(event.relatedTarget as Node)
-        ) {
-            inputRef.focus()
-        } else {
-            open = false
-        }
-    }
+    const active = $derived(Boolean(bpm || min_bpm != null || max_bpm != null))
 
-    const handleInput = () => {
-        isKeyboardInput = true
-        tick().then(() => {
-            isKeyboardInput = false
-        })
-        const cleaned = inputText.replace(/[^\d\s-]/g, "").trimStart()
-        const unchanged = cleaned === inputText
-        inputText = cleaned
-        if (unchanged) {
-            const matches =
-                Array.from(
-                    cleaned.matchAll(/^\s*(\d+)\s*(-\s*(\d+))?\s*$/g)
-                )?.[0]?.filter((match) => match != undefined) ?? []
-            if (matches.length == 1 || matches.length == 2) {
-                bpm = matches[1]
-                min_bpm = null
-                max_bpm = null
-                const int_bpm = parseInt(bpm)
-                inputRange = [int_bpm, int_bpm]
-            } else if (matches.length == 4) {
-                bpm = null
-                min_bpm = parseInt(matches[1])
-                max_bpm = parseInt(matches[3])
-                if (min_bpm > max_bpm) {
-                    const old_max = max_bpm
-                    max_bpm = min_bpm
-                    min_bpm = old_max
-                }
-                inputRange = [min_bpm, max_bpm]
+    const triggerLabel = $derived.by(() => {
+        if (bpm) return `${bpm} BPM`
+        if (min_bpm != null && max_bpm != null) return `${min_bpm}–${max_bpm} BPM`
+        if (min_bpm != null) return `≥ ${min_bpm} BPM`
+        if (max_bpm != null) return `≤ ${max_bpm} BPM`
+        return "Any BPM"
+    })
+
+    // Keep text input & slider in sync when filters are changed externally (e.g. Clear / History / Similar)
+    $effect(() => {
+        if (bpm) {
+            const n = parseInt(bpm)
+            if (!Number.isNaN(n)) {
+                inputText = bpm
+                inputRange = [n, n]
             }
-            debounce(onsubmit)
+        } else if (min_bpm != null && max_bpm != null) {
+            inputText = `${min_bpm}-${max_bpm}`
+            inputRange = [min_bpm, max_bpm]
+        } else if (min_bpm == null && max_bpm == null) {
+            inputText = ""
         }
+    })
+
+    const applyText = (raw: string) => {
+        const cleaned = raw.replace(/[^\d\s-]/g, "").trim()
+        inputText = cleaned
+        if (!cleaned) {
+            bpm = null
+            min_bpm = null
+            max_bpm = null
+            debounce(onsubmit)
+            return
+        }
+        const match = cleaned.match(/^(\d+)(?:\s*-\s*(\d+))?$/)
+        if (!match) return
+        const a = parseInt(match[1])
+        if (match[2] !== undefined) {
+            const b = parseInt(match[2])
+            const lo = Math.min(a, b)
+            const hi = Math.max(a, b)
+            bpm = null
+            min_bpm = lo
+            max_bpm = hi
+            inputRange = [lo, hi]
+        } else {
+            bpm = String(a)
+            min_bpm = null
+            max_bpm = null
+            inputRange = [a, a]
+        }
+        debounce(onsubmit)
+    }
+
+    const clear = () => {
+        bpm = null
+        min_bpm = null
+        max_bpm = null
+        inputText = ""
+        open = false
+        onsubmit()
     }
 </script>
 
-<div>
-    <button
-        class={cn(
-            "flex items-center border-input border px-3 rounded-md w-[180px] cursor-text gap-2 ring-offset-background focus-within:ring-ring focus:ring-ring h-9 justify-between whitespace-nowrap bg-transparent py-2 text-sm shadow-sm focus-within:outline-none focus:outline-none focus-within:ring-1 focus:ring-1 disabled:cursor-not-allowed disabled:opacity-50",
-            className
-        )}
-        onmousedown={(e) => {
-            e.preventDefault()
-            inputRef.focus()
-        }}
-        tabindex={-1}
-        onclick={() => inputRef.focus()}
-        data-command-input-wrapper=""
-    >
-        <input
-            bind:value={inputText}
-            bind:this={inputRef}
+<Popover.Root bind:open>
+    <Popover.Trigger>
+        {#snippet child({ props })}
+            <Button
+                variant="outline"
+                class={cn(
+                    "w-[126px] justify-between hover:bg-muted/50 transition-colors tabular-nums",
+                    active && "border-primary/60 text-foreground",
+                    open && "border-ring",
+                    className
+                )}
+                {...props}
+                aria-expanded={open}
+            >
+                <span class="truncate">{triggerLabel}</span>
+                <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
+            </Button>
+        {/snippet}
+    </Popover.Trigger>
+    <Popover.Content class="w-[248px] p-3 flex flex-col gap-3 shadow-xl" align="start">
+        <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-muted-foreground">BPM</span>
+            <span class="text-xs text-muted-foreground tabular-nums">{triggerLabel}</span>
+        </div>
+
+        <Input
             type="text"
-            maxlength="9"
-            placeholder={"Type BPM..."}
-            onfocus={() => (open = true)}
-            onblur={handleBlur}
-            oninput={handleInput}
-            onkeydown={(event) => {
-                if (event.key === "Escape" || event.key === "Enter") {
+            class="h-8 text-xs tabular-nums"
+            placeholder="e.g. 120 or 110-130"
+            value={inputText}
+            oninput={(e) => applyText((e.currentTarget as HTMLInputElement).value)}
+            onkeydown={(e) => {
+                if (e.key === "Enter") {
                     open = false
-                    return
-                }
-                if (event.key === "ArrowDown") {
-                    if (bpm) {
-                        bpm = Math.max(parseInt(bpm) - 1, 0).toString()
-                        debounce(onsubmit)
-                    }
-                } else if (event.key === "ArrowUp") {
-                    if (bpm) {
-                        bpm = Math.max(parseInt(bpm) + 1, 0).toString()
-                        debounce(onsubmit)
-                    }
-                }
-                if (event.key == "ArrowDown" || event.key == "ArrowUp") {
-                    event.preventDefault()
+                    clearTimeout(timer)
+                    onsubmit()
                 }
             }}
-            class="select-all w-full h-10 text-sm placeholder:text-transparent focus:placeholder:text-muted-foreground flex rounded-md bg-transparent py-3 outline-none disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
-        <div
-            class={cn("absolute text-sm pointer-events-none", open && "hidden")}
+
+        <div class="px-1 py-1">
+            <Slider
+                type="multiple"
+                bind:value={inputRange}
+                onValueChange={() => {
+                    if (inputRange[0] !== inputRange[1]) {
+                        bpm = null
+                        min_bpm = inputRange[0]
+                        max_bpm = inputRange[1]
+                        inputText = `${inputRange[0]}-${inputRange[1]}`
+                    } else {
+                        bpm = String(inputRange[0])
+                        min_bpm = null
+                        max_bpm = null
+                        inputText = bpm
+                    }
+                    debounce(onsubmit)
+                }}
+                min={MIN_BPM}
+                max={MAX_BPM}
+                step={1}
+            />
+            <div class="flex justify-between text-[10px] text-muted-foreground mt-1.5 tabular-nums">
+                <span>{MIN_BPM}</span>
+                <span>{MAX_BPM}</span>
+            </div>
+        </div>
+
+        <Button
+            variant="ghost"
+            size="sm"
+            class="h-7 text-xs text-muted-foreground hover:text-foreground"
+            disabled={!active}
+            onclick={clear}
         >
-            <span class="text-transparent">{inputText}</span>{inputText
-                ? ""
-                : "Any"} BPM
-        </div>
-        <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
-    </button>
-    <div class="relative w-full">
-        <div class="absolute top-2 z-10 w-full">
-            <!-- TODO: Use a popover instead -->
-            <Card
-                bind:ref={cardRef}
-                class={cn("flex-col rounded-md p-1", open ? "flex" : "hidden")}
-            >
-                <div
-                    class="px-2 py-1.5 text-xs text-muted-foreground font-normal"
-                >
-                    BPM Range
-                </div>
-                <div class="p-3">
-                    <Slider
-                        type="multiple"
-                        bind:value={inputRange}
-                        onValueChange={() => {
-                            if (!isKeyboardInput) {
-                                if (inputRange[0] != inputRange[1]) {
-                                    bpm = null
-                                    min_bpm = inputRange[0]
-                                    max_bpm = inputRange[1]
-                                    inputText = inputRange.join(" - ")
-                                } else {
-                                    bpm = inputRange[0].toString()
-                                    min_bpm = null
-                                    max_bpm = null
-                                    inputText = bpm
-                                }
-                                debounce(onsubmit)
-                            }
-                        }}
-                        min={MIN_BPM}
-                        max={MAX_BPM}
-                        step={1}
-                    />
-                </div>
-            </Card>
-        </div>
-    </div>
-</div>
+            Clear BPM
+        </Button>
+    </Popover.Content>
+</Popover.Root>

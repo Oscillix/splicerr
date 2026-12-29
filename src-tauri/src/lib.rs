@@ -1,3 +1,5 @@
+pub mod export;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -33,28 +35,51 @@ const BRIDGE_INIT_JS: &str = r#"
       var id = e.payload.id;
       var body = e.payload.body;
       var op = "SamplesSearch";
-      try { op = JSON.parse(body).operationName || op; } catch (_) {}
+      var params = "";
+      try {
+        var parsed = JSON.parse(body);
+        op = parsed.operationName || op;
+        var search = new URLSearchParams();
+        search.set("query", parsed.query);
+        if (parsed.operationName) search.set("operationName", parsed.operationName);
+        if (parsed.variables) search.set("variables", JSON.stringify(parsed.variables));
+        params = search.toString();
+      } catch (_) {}
       try {
         // WebKit sometimes drops a load in this hidden page ("Load failed"),
         // a quick retry almost always goes through
         var r, text;
         for (var attempt = 0; ; attempt++) {
           try {
-            r = await fetch("/graphql", {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                "apollo-require-preflight": "true",
-                "x-apollo-operation-name": op,
-              },
-              body: body,
-              cache: "no-store",
-            });
+            // Use GET for normal queries (WebKit automatically retries stalled HTTP/3 GETs
+            // on a fresh connection). Fall back to POST for very large queries so we don't
+            // exceed URL length limits.
+            if (params && params.length <= 6000) {
+              r = await fetch("/graphql?" + params, {
+                method: "GET",
+                headers: {
+                  "apollo-require-preflight": "true",
+                  "x-apollo-operation-name": op,
+                },
+                cache: "no-store",
+              });
+            } else {
+              r = await fetch("/graphql", {
+                method: "POST",
+                headers: {
+                  "content-type": "application/json",
+                  "apollo-require-preflight": "true",
+                  "x-apollo-operation-name": op,
+                },
+                body: body,
+                cache: "no-store",
+              });
+            }
             text = await r.text();
             break;
           } catch (err) {
             if (attempt >= 2) throw err;
-            await new Promise(function (ok) { setTimeout(ok, 250 * (attempt + 1)); });
+            await new Promise(function (ok) { setTimeout(ok, 100); });
           }
         }
         if (!r.ok) {
@@ -120,9 +145,9 @@ async fn splice_graphql(app: tauri::AppHandle, body: String) -> Result<String, S
             e.to_string()
         })?;
 
-        // A request the bridge lost (its page reloaded mid-flight) never gets an answer,
+    // A request the bridge lost (its page reloaded mid-flight) never gets an answer,
     // give up early so the frontend can retry instead of hanging
-    let result = tokio::time::timeout(Duration::from_secs(12), rx).await;
+    let result = tokio::time::timeout(Duration::from_secs(20), rx).await;
     match result {
         Ok(Ok(text)) => Ok(text),
         Ok(Err(_)) => Err("Splice bridge dropped the response".into()),
@@ -170,7 +195,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             splice_graphql,
             splice_response,
-            splice_bridge_ready
+            splice_bridge_ready,
+            export::mp3_to_wav
         ])
         .setup(|app| {
             // Hidden webview parked on the Splice GraphQL host. Navigating here
